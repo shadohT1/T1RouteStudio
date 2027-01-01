@@ -17,12 +17,13 @@ static class Program
         {
             switch (args)
             {
-                case ["playlist", var manifest, var script]:
+                case ["playlist", var manifest, var script, .. var flags] when flags is [] or ["--guides-only"]:
                     var saved = JsonSerializer.Deserialize<List<Saved>>(File.ReadAllBytes(manifest));
                     Require(saved.Count > 0 && saved.Select((r,i) => r.Id == $"route{i+1:D4}").All(x => x),
                         "Expected a sequential T1Router manifest");
+                    var playlist = Playlist(saved, guidesOnly: flags.Length != 0);
                     using (var fileOut = new FileStream(script, FileMode.CreateNew))
-                        fileOut.Write(Encoding.ASCII.GetBytes(Playlist(saved)));
+                        fileOut.Write(Encoding.ASCII.GetBytes(playlist));
                     break;
                 case ["library", var catalog, var recordings, var output]:
                     var rows = JsonSerializer.Deserialize<Entry[]>(File.ReadAllBytes(catalog));
@@ -92,7 +93,7 @@ static class Program
                         Router demo file.rec "credit" output
                         Router range file.rec "credit" start_ms end_ms output [--team BE|DS]
                         Router marks file.rec.t1marks "credit" output [--master renamed.rec] [--team BE|DS]
-                        Router playlist output/routes.json new-script.cs
+                        Router playlist output/routes.json new-script.cs [--guides-only]
                         """);
                     return 2;
             }
@@ -247,7 +248,7 @@ static class Program
             cut.Moves.Count, cut.Actions, cut.Packets.Count));
     }
 
-    static string Playlist(List<Saved> saved)
+    static string Playlist(List<Saved> saved, bool guidesOnly = false)
     {
         // Only allow simple printable labels in script. Original names live in JSON.
         static string Label(string s) => Regex.Replace(s ?? "", @"[^A-Za-z0-9 ._()\[\]-]", "_");
@@ -270,15 +271,21 @@ static class Program
                 _ when r.Run.Team is 0 or 1 => r.Run.Team.Value, _ => -1
             };
             string side = team == 1 ? "DS" : team == 0 ? "BE" : "";
-            string label = $"{Label(r.Run.Mission)} {side} | Recorder: {Label(r.Player)} | Catalog: {Label(r.Credit)} | {Label(r.Run.Outcome)} | {r.Run.End-r.Run.Start} ms | {Label(r.Format)}";
+            // Keep the source for grouping re-grabs, but omit it from shared guides.
+            string format = guidesOnly ? "guide" : Label(r.Format);
+            string source = guidesOnly ? "" : Label(r.Source);
+            string label = $"{Label(r.Run.Mission)} {side} | Recorder: {Label(r.Player)} | Catalog: {Label(r.Credit)} | {Label(r.Run.Outcome)} | {r.Run.End-r.Run.Start} ms | {format}";
             script.AppendLine($"$T1R::label[{++n}] = \"{label}\";");
-            script.AppendLine($"$T1R::file[{n}] = \"recordings/T1Router/route{n:D4}.rec\";");
+            if (!guidesOnly) script.AppendLine($"$T1R::file[{n}] = \"recordings/T1Router/route{n:D4}.rec\";");
             script.AppendLine($"$T1R::map[{n}] = \"{Label(r.Run.Mission)}\";");
             script.AppendLine($"$T1R::team[{n}] = {team};");
-            script.AppendLine($"$T1R::xt[{n}] = {(r.Format == "1.2" ? 1 : 0)};");
-            script.AppendLine($"$T1R::modern[{n}] = {(r.Format == "1.50" ? 1 : 0)};");
-            script.AppendLine($"$T1R::grab[{n}] = {(r.Run.Grab.HasValue ? (long)r.Run.Grab.Value-r.ClipStart : -1)};");
-            script.AppendLine($"$T1R::lead[{n}] = {r.Run.Start-r.ClipStart};");
+            if (!guidesOnly)
+            {
+                script.AppendLine($"$T1R::xt[{n}] = {(r.Format == "1.2" ? 1 : 0)};");
+                script.AppendLine($"$T1R::modern[{n}] = {(r.Format == "1.50" ? 1 : 0)};");
+                script.AppendLine($"$T1R::grab[{n}] = {(r.Run.Grab.HasValue ? (long)r.Run.Grab.Value-r.ClipStart : -1)};");
+                script.AppendLine($"$T1R::lead[{n}] = {r.Run.Start-r.ClipStart};");
+            }
             bool repeat = r.Run.Grab is uint grab && (r.Run.EarlierCarries?.Length > 0 ||
                 firstGrab[(r.Source, r.Run.Mission, r.Run.Start, r.Run.Flag)] < grab);
             string reason = repeat ? "Re-grab" : r.FromStand == false ? "Loose flag" :
@@ -287,7 +294,7 @@ static class Program
             Require(r.JoinMs == 0 || (spawn == 1 && r.Run.Grab > (long)r.Run.Start + r.JoinMs),
                 $"Expected a join before the grab on a ranked route for {r.Id}");
             string extra = reason == "" && r.JoinMs == 0 ? "" : $", \"{reason}\", {r.JoinMs}";
-            rows.AppendLine($"   T1RRow({n}, $T1R::map[{n}], $T1R::team[{n}], \"{Label(r.Credit)}\", \"{Label(r.Run.Outcome)}\", {r.Run.End-r.Run.Start}, \"{Label(r.Format)}\", \"{Label(r.Player)}\", \"{Label(r.Source)}\", {spawn}{extra});");
+            rows.AppendLine($"   T1RRow({n}, $T1R::map[{n}], $T1R::team[{n}], \"{Label(r.Credit)}\", \"{Label(r.Run.Outcome)}\", {r.Run.End-r.Run.Start}, \"{format}\", \"{Label(r.Player)}\", \"{source}\", {spawn}{extra});");
         }
         script.AppendLine("""
             function T1RBrowser(%id) {
@@ -309,6 +316,12 @@ static class Program
                       (%match == "" || String::findSubStr($T1R::label[%i], %match) != -1))
                      echo(%i @ "  " @ $T1R::label[%i]);
             }
+            """);
+        if (guidesOnly) script.AppendLine("""
+            function T1RPlay(%i, %xt) { echo("This library contains guides only."); }
+            function T1RGrab(%lead) { echo("Seeking requires a demo."); }
+            """);
+        else script.AppendLine("""
             function T1RPlay(%i, %xt) {
                if ($PlayingDemo || isObject(2048)) { echo("Disconnect first."); return; }
                if (%i < 1 || %i > $T1R::count || !isFile($T1R::file[%i])) { echo("Missing route."); return; }
@@ -342,6 +355,8 @@ static class Program
                if (%target < 0) %target = 0;
                demoSeek(%target);
             }
+            """);
+        script.AppendLine("""
             function T1RStop() {
                $T1R::session++;
                if (isFunction("T1RClear")) T1RClear();
@@ -357,13 +372,17 @@ static class Program
                   if (!$PlayingDemo) %team = Client::getTeam(getManagerId());
                   if (T1RWorld($ServerMission, %team)) T1RRows();
                }
-               if (!T1RLoad(%i, $T1R::lead[%i])) return;
+            """);
+        script.AppendLine(guidesOnly ? "   if (!T1RLoad(%i, 0)) return;" : "   if (!T1RLoad(%i, $T1R::lead[%i])) return;");
+        script.AppendLine("""
                $T1R::session++;
                $T1R::current = %i;
                T1RTick($T1R::session);
             }
             function T1RCanGuide(%i) {
-               if ($PlayingDemo) return true;
+            """);
+        script.AppendLine(guidesOnly ? "   if ($PlayingDemo) return false;" : "   if ($PlayingDemo) return true;");
+        script.AppendLine("""
                if (!isObject(2048) || $T1R::team[%i] < 0) return false;
                return T1RMatch($ServerMission, $T1R::map[%i]) &&
                       Client::getTeam(getManagerId()) == $T1R::team[%i];
@@ -384,8 +403,9 @@ static class Program
                schedule("T1RTick(" @ %session @ ");", 0.08);
             }
             if (isFunction("T1RResetRows")) T1RRows();
-            echo("T1Router loaded. T1RList(); T1RPlay(1);");
             """);
+        script.AppendLine(guidesOnly ? "echo(\"T1Router guides loaded. T1RList();\");" :
+            "echo(\"T1Router loaded. T1RList(); T1RPlay(1);\");");
         return script.ToString();
     }
 }

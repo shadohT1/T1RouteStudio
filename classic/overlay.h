@@ -28,6 +28,7 @@ struct Route {
     Time joinMs{}; // Optional reviewed entry on the original guide clock.
     std::optional<Point> joinPoint{};
     bool joining{};
+    bool guideOnly() const { return file.empty() && format=="guide"; }
     Time entryMs() const { return joining ? joinMs : 0; }
 };
 struct View {

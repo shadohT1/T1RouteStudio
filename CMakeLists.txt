@@ -34,6 +34,4 @@ add_test(NAME router_library COMMAND router_check $<TARGET_FILE:T1Router> --libr
 add_test(NAME router_regressions COMMAND router_check $<TARGET_FILE:T1Router> --regressions)
 add_test(NAME router_browser COMMAND router_check $<TARGET_FILE:T1Router> --browser)
 set_tests_properties(router_library router_regressions PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-if(EXISTS "${CMAKE_SOURCE_DIR}/out/T1Router/recordings/T1Router/route0010.guide")
-  add_test(NAME router_guides COMMAND router_check $<TARGET_FILE:T1Router> "${CMAKE_SOURCE_DIR}/out/T1Router/recordings/T1Router")
-endif()
+add_test(NAME router_guides COMMAND router_check $<TARGET_FILE:T1Router> "${CMAKE_SOURCE_DIR}/routes/Recordings/T1Router" 129)

@@ -32,6 +32,14 @@ try {
     if (!$scriptText.Contains('$T1R::team[1] = 0;') -or !$scriptText.Contains('"SH_Route.rec", 0);')) {
         throw 'BE manual route not filtered or unexpectedly spawn-eligible'
     }
+    & $tool playlist "$scratch\be\routes.json" "$scratch\guides.cs" --guides-only
+    if ($LASTEXITCODE) { throw 'Guide playlist export failed' }
+    $guides = Get-Content "$scratch\guides.cs" -Raw
+    if ($guides.Contains('.rec') -or $guides.Contains('playDemo(') -or
+        !$guides.Contains('if ($PlayingDemo) return false;') -or
+        !$guides.Contains('$T1R::team[1] = 0;') -or !$guides.Contains('"guide", "Hate", "", 0);')) {
+        throw 'Guide playlist leaked a demo reference or lost its team or manual flag'
+    }
     & $tool range $ds LocalTest 6000 10555 "$scratch\ds"
     if ($LASTEXITCODE -or !(Get-Content "$scratch\ds\config\T1Routes.cs" -Raw).Contains('$T1R::team[1] = 1;')) {
         throw 'DS team not preserved'

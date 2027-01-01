@@ -146,8 +146,30 @@ int main(int argc, char** argv) try {
         auto trashed=scratch/"Trash"/"DangerousCrossing"/renamed.filename();
         CHECK(fs::exists(trashed) && fs::remove(trashed));
         fs::remove(trashed.parent_path());fs::remove(scratch/"Trash");
-        fs::remove(saved.parent_path());fs::remove(scratch);
-        std::ifstream dx("out/T1Router/recordings/T1Router/route0010.guide",std::ios::binary);
+        fs::remove(saved.parent_path());
+        auto root=fs::current_path();
+        auto sampleFile=fs::absolute("routes/Recordings/T1Router/route0010.guide");
+        fs::current_path(scratch);
+        fs::path folder="recordings/T1Router";
+        fs::create_directories(folder);
+        auto bundle=folder/"route0010.guide", other=folder/"route0010.rec";
+        fs::copy_file(sampleFile,bundle);
+        std::vector<Route> playlist={{10,"DangerousCrossingLT",1,"","",0,"guide"}};
+        scanLibrary(rows,&playlist);
+        CHECK(rows.size()==1 && readRoute(rows.front(),guide));
+        std::ofstream(other)<<"unrelated";
+        CHECK(trashRoute(rows.front()) && fs::exists(other) && !fs::exists(bundle));
+        scanLibrary(rows,&playlist);
+        CHECK(rows.empty());
+        fs::rename(folder/"Trash"/bundle.filename(),bundle);
+        fs::remove(other);
+        scanLibrary(rows,&playlist);
+        CHECK(rows.size()==1 && trashRoute(rows.front()));
+        fs::remove(folder/"Trash"/bundle.filename());fs::remove(folder/"Trash");
+        fs::remove(folder);fs::remove(folder.parent_path());
+        fs::current_path(root);
+        fs::remove(scratch);
+        std::ifstream dx(sampleFile,std::ios::binary);
         if (dx) {
             CHECK(guide.load(dx));
             Progress route;
@@ -218,7 +240,7 @@ int main(int argc, char** argv) try {
     CHECK(text.str()=="200\t300\n400\t600\n");
     in.close();
     fs::remove(path+".t1marks");
-    if (argc == 3) {
+    if (argc == 3 || argc == 4) {
         int count=0,timed=0,adjusted=0;
         for (const auto& f : fs::directory_iterator(argv[2])) {
             if (f.path().extension() != ".guide") continue;
@@ -244,6 +266,14 @@ int main(int argc, char** argv) try {
         std::cout << "Followed " << count << " guides to completion, " << timed
                   << " with setup times, " << adjusted << " with initial waits excluded\n";
         CHECK(count > 0);
+        if (argc==4) {
+            CHECK(count==std::stoi(argv[3]));
+            for (int id=1;id<=count;++id) {
+                char name[32];
+                sprintf_s(name,"route%04d.guide",id);
+                CHECK(fs::is_regular_file(fs::path(argv[2])/name));
+            }
+        }
     }
     std::cout << "Marker, guide and incompatible host tests passed\n";
     return 0;

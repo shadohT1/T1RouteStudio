@@ -440,7 +440,7 @@ void scanLibrary(std::vector<Route>& list,const std::vector<Route>* playlist,con
     }
     list.erase(std::remove_if(list.begin(),list.end(),[](const Route& r) {
         if (!r.file.empty()) return true;
-        auto path=demoPath(r.id,"rec");
+        auto path=demoPath(r.id,r.guideOnly()?"guide":"rec");
         std::error_code ec;
         return !fs::exists(path,ec) && !ec && fs::exists(path.parent_path()/"Trash"/path.filename(),ec);
     }),list.end());
@@ -556,7 +556,7 @@ bool renameRoute(Route& r,const std::string& name) {
 }
 bool trashRoute(const Route& r,std::string* error) {
     if (error) *error="Cannot move to Trash. Check for duplicate names and file permissions.";
-    auto file=r.file.empty()?demoPath(r.id,"rec"):r.file;
+    auto file=r.file.empty()?demoPath(r.id,r.guideOnly()?"guide":"rec"):r.file;
     auto root=r.file.empty()?file.parent_path():libraryRoot();
     auto rel=file.lexically_relative(root);
     if (rel.empty() || *rel.begin()==".." || rel.is_absolute()) return false;
@@ -579,6 +579,8 @@ bool trashRoute(const Route& r,std::string* error) {
             if (preference(section,file,-1)!=-1) storePreference(section,file,-1);
         return true;
     }
+    // A same-numbered recording can belong to a different library.
+    if (r.guideOnly()) return MoveFileW(file.c_str(),(trash/file.filename()).c_str())!=0;
     auto guide=demoPath(r.id,"guide");
     auto hasGuide=fs::exists(guide,ec);
     if (ec || fs::exists(trash/guide.filename(),ec) || ec ||

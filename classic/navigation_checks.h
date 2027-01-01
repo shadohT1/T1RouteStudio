@@ -4,7 +4,7 @@
 // Called by router_check --regressions from the project root.
 inline void navigationChecks() {
     using namespace router;
-    auto root=fs::absolute("out/T1Router/recordings/T1Router");
+    auto root=fs::absolute("routes/Recordings/T1Router");
     if (fs::exists(root/"route0010.guide")) {
         auto load=[&](int id) {
             char name[32];

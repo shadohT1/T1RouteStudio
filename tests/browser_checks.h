@@ -34,6 +34,11 @@ void browserChecks() {
     }
     REQUIRE(practiceRoute(1,false) && !practiceRoute(2,false) && !practiceRoute(0,false));
     REQUIRE(practiceRoute(2,true) && !practiceRoute(5001,true));
+    // A shared guide can be used for live practice even without a demo.
+    auto originalFormat=ui.playlist.front().format;
+    ui.playlist.front().format="guide";
+    REQUIRE(practiceRoute(1,false) && !practiceRoute(1,true));
+    ui.playlist.front().format=originalFormat;
     ui.rescan=false;
     auto guide=std::make_shared<Guide>();
     guide->duration=57276;guide->grab=41600;

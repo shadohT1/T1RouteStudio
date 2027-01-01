@@ -2,7 +2,7 @@
 
 Record and follow ski routes in **Starsiege: Tribes**. The plugin shows the full path from the target ball to the finish. You control the player.
 
-[Build and install](#build-and-install) · [Record a route](#record-a-route) · [Follow a route](#follow-a-route) · [Import a demo](#import-a-demo) · [Run the tests](#run-the-tests)
+**[Install the 129 routes](#install-the-129-routes)** · [Build the plugin](#build-and-install) · [Record a route](#record-a-route) · [Follow a route](#follow-a-route) · [Import a demo](#import-a-demo) · [Run the tests](#run-the-tests)
 
 **Classic 1.41** requires the 32-bit OpenGL client. You can record and follow personal routes without a demo playlist. **Modern 1.50** supports only the playlist. The seek function still needs a test in this client.
 
@@ -14,6 +14,25 @@ Record and follow ski routes in **Starsiege: Tribes**. The plugin shows the full
 | **Esc** | Close the library. |
 | **Alt+G** | Start a recording. |
 | **Alt+H** | Save the recording. |
+
+## Install the 129 routes
+
+The [route library](routes) contains **63 Dangerous Crossing**, **58 Stonehenge** and **8 Hildebrand** guides. Use the [Classic 1.41 plugin](#build-and-install) to follow them or start timed practice. You do not need a demo, the importer or the .NET SDK to use these guides.
+
+1. [Download the repository ZIP](https://github.com/shadohT1/T1RouteStudio/archive/refs/heads/main.zip) and extract it. If you cloned the repository, use the `routes` directory in your clone.
+2. Close Tribes. Open the directory that contains `Tribes.exe`.
+3. If you have a numbered library, move `config\T1Routes.cs` and `Recordings\T1Router` to a backup directory together. Two libraries can use the same route numbers. Keep your settings, binds and `Documents\MyRoutes` files in place.
+4. Copy the two items below. Create the destination directories if necessary.
+
+| From the repository | To the game directory |
+| --- | --- |
+| `routes\config\T1Routes.cs` | `config\T1Routes.cs` |
+| `routes\Recordings\T1Router` | `Recordings\T1Router` |
+
+5. Start Tribes. At the main menu, press **Alt+R**. Check that route **#129** appears when you search for it.
+6. Spawn on a supported map. Select a route to follow it. To select the fastest setup at each spawn, enable **AUTO-LOAD AT SPAWN**.
+
+**Guide only** means that the library includes the path, flag timing and control cues. **Watch** and replay cues require a matching demo. This download contains no demo recordings. To restore your previous library, close Tribes and replace both items with your backup.
 
 ## Build and install
 
@@ -196,7 +215,7 @@ If the demo file name changed, add `--master .\Recordings\renamed.rec` to the `m
 
 1. Check that the importer reports the expected number of routes. Do not install output from a `.partial` directory.
 2. Close Tribes.
-3. Copy `config\T1Routes.cs` from the output directory to the game's `config` directory.
+3. Back up your current `config\T1Routes.cs` and `Recordings\T1Router` together. Copy `config\T1Routes.cs` from the output directory to the game's `config` directory.
 4. Copy `recordings\T1Router` from the same output directory to the game's `recordings` directory.
 
 Keep the numbered files with their playlist. **POV** identifies the player who recorded the demo. **Catalog credit** comes from the import data. You can search by either name, file name, map, title or route number.
@@ -228,7 +247,10 @@ Use `library` to check a catalog of flag grabs against the recordings in one dir
 ~~~powershell
 & $tool library .\catalog\routes.json .\Recordings out\Catalog
 & $tool playlist out\Auto\routes.json updated-playlist.cs
+& $tool playlist out\Auto\routes.json shared-playlist.cs --guides-only
 ~~~
+
+To share guides, use `--guides-only`. Review the recorder names and credits in the new script. Rename the script to `T1Routes.cs` and share it with the matching numbered `.guide` files. Keep the manifest and demo files private. The shared script omits the original file names and disables demo playback.
 
 The output manifest uses the original demo times. Subtract `ClipStart` from an event time to find the event in the clip. A new import can include earlier flag carries in the manifest. The path color changes at the selected grab.
 
@@ -276,7 +298,7 @@ Run these commands from the repository root. They do not start Tribes.
 
 ~~~powershell
 cmake --build build --config Release --target router_check
-ctest --test-dir build -C Release --output-on-failure -R "router_(library|regressions|browser)"
+ctest --test-dir build -C Release --output-on-failure -R "router_(library|regressions|browser|guides)"
 ~~~
 
 The tests check route files, progress, recording, projection, drawing and menu input. The gameplay tests require a separate noninteractive desktop and local game files. Use a visible client to check path alignment and frame timing.

@@ -409,6 +409,7 @@ void loadPreview(Route& r) {
         }
     }
     ui.loaded=r.id;
+    if (r.guideOnly()) { ui.demo=false; return; }
     char path[96];
     sprintf_s(path,"recordings\\T1Router\\route%04u.rec",r.id);
     auto attr=GetFileAttributesA(path);
@@ -522,7 +523,7 @@ void manage(Route& r) {
     if (Button("Delete")) {ui.editId=r.id;OpenPopup("Delete route?");}
     if (BeginPopupModal("Rename route",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
         if (ui.editId!=r.id) {CloseCurrentPopup();EndPopup();return;}
-        TextUnformatted(r.file.empty()?"Display name (keeps the numbered demo intact)":"Filename without extension");
+        TextUnformatted(r.file.empty()?"Display name (keeps the numbered files intact)":"Filename without extension");
         InputText("##name",ui.rename,sizeof ui.rename);
         TextDisabled("Use letters, numbers, spaces, - or _");
         if (Button("Save")) {
@@ -534,7 +535,7 @@ void manage(Route& r) {
     }
     if (BeginPopupModal("Delete route?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
         if (ui.editId!=r.id) {CloseCurrentPopup();EndPopup();return;}
-        Text("Move %s to Trash?",r.file.empty()?("demo #"+std::to_string(r.id)).c_str():r.displayFile.c_str());
+        Text("Move %s to Trash?",r.file.empty()?("route #"+std::to_string(r.id)).c_str():r.displayFile.c_str());
         TextDisabled("You can restore it by moving the files back.");
         if (Button("Move to Trash")) {
             request(Operation::Trash,r.id);
@@ -580,14 +581,14 @@ void detail(Route& r,const View& v) {
     }
     if (personal) TextDisabled("%s   /   %u points%s",r.format=="legacy"?"MyRoutes .cs":r.format=="text"?"Legacy .txt":"Native moves",
         valid?unsigned(ui.preview->poses.size()):0,r.partial?"   Interrupted":"");
-    else TextDisabled("#%03u   /   %s",r.id,!ui.demo?"Clip missing":
+    else TextDisabled("#%03u   /   %s",r.id,r.guideOnly()?"Guide only":!ui.demo?"Clip missing":
         xt?"Watch in TribesXT":modern?"Watch in 1.50":v.connected?"Local demo":r.format.c_str());
     float half=(GetContentRegionAvail().x-GetStyle().ItemSpacing.x)*.5f;
     BeginDisabled(!valid || !v.connected || v.replay || !match);
     if (Button("Follow",{half,0})) request(Operation::Follow,r.id);
     EndDisabled(); SameLine();
     if (v.connected) {
-        BeginDisabled(personal || !valid || (!v.replay && (!match || !v.player)));
+        BeginDisabled(personal || !valid || (v.replay ? r.guideOnly() : !match || !v.player));
         if (Button(v.replay?"Show cues":"Timed practice",{-1,0})) action("T1RGuide",r.id);
         EndDisabled();
     } else {
@@ -1087,7 +1088,7 @@ bool needsRows() {return !ui.playlistKnown;}
 const Route* practiceRoute(unsigned id,bool replay) {
     if (!id || id>ui.playlist.size()) return nullptr;
     auto& r=ui.playlist[id-1];
-    return (replay || onSide(r,ui.key,ui.team))?&r:nullptr;
+    return (replay ? !r.guideOnly() : onSide(r,ui.key,ui.team))?&r:nullptr;
 }
 void resetRows() {
     ui.playlist.clear();
