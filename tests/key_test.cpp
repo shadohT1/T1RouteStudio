@@ -48,6 +48,9 @@ const char* __cdecl press(void*,int,int argc,const char** argv) {
     }
     if (!strcmp(argv[1],"forward")) {send(0x11,true);return "w";}
     if (!strcmp(argv[1],"release")) {send(0x11,false);return "w up";}
+    BYTE cycle = !strcmp(argv[1],"next") ? 0x34 : !strcmp(argv[1],"previous") ? 0x33 :
+                 !strcmp(argv[1],"customNext") ? 0x57 : !strcmp(argv[1],"customPrevious") ? 0x58 : 0;
+    if (cycle) { send(cycle,true); send(cycle,false); return "cycle"; }
     bool start=!strcmp(argv[1],"start"),save=!strcmp(argv[1],"save");
     bool alt = start || save || strcmp(argv[1],"default")==0;
     if (alt) send(0x38,true);

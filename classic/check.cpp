@@ -154,7 +154,8 @@ int main(int argc, char** argv) try {
                 route.update(guide,sample.point);
                 if (sample.ms==12031) {
                     CHECK(route.ms==sample.ms);
-                    auto start=route.ms;
+                    auto start=guide.timeAt(guide.distanceAt(route.ms)+20.f);
+                    CHECK(start==12439);
                     Point end{};
                     int count=0;
                     guide.segments(start,[&](Point a,Point b,bool) {
@@ -162,7 +163,7 @@ int main(int argc, char** argv) try {
                         end=b;
                     });
                     CHECK(count && (end-guide.poses.back().point).length()<.001f);
-                    std::cout<<"DX trim "<<route.ms<<" ms through finish, segments "<<count<<"\n";
+                    std::cout<<"DX progress "<<route.ms<<" ms, ball "<<start<<" ms through finish, segments "<<count<<"\n";
                 }
             }
             CHECK(route.done);

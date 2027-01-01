@@ -327,10 +327,9 @@ bool onSide(const Route& row,const std::string& key,int team) {
         (row.key.empty()?missionKey(row.map)==key:row.key==key);
 }
 
-const Route* spawnRoute(std::vector<Route>& rows,const std::string& key,int team,Point position,Guide& guide) {
-    // A recording can start a fraction of a metre from the actual spawn.
-    // Treat those as ties, preferring personal runs, then successful captures.
-    struct Candidate { const Route* row; float distance; int rank; };
+const Route* spawnRoute(std::vector<Route>& rows,const std::string& key,int team,Point position,Guide& guide,
+                        unsigned current,int direction) {
+    struct Candidate { const Route* row; float distance; };
     std::vector<Candidate> candidates;
     for (auto& row:rows) {
         if (!row.spawnStart || row.partial || !onSide(row,key,team)) continue;
@@ -342,22 +341,28 @@ const Route* spawnRoute(std::vector<Route>& rows,const std::string& key,int team
                 !in.read(reinterpret_cast<char*>(&first),sizeof first) || first.ms>h[1] ||
                 !std::isfinite(first.point.length())) continue;
             row.start=first.point;
+            // T1G1 stores the grab relative to the route start, excluding the
+            // clip's lead-in. Unmarked personal recordings have no grab clock.
+            row.setupMs=h[2];
         }
         float d=(*row.start-position).length();
-        if (d<=10.f) candidates.push_back({&row,d,!row.file.empty()?0:row.outcome=="capture"?1:2});
+        if (d<=10.f) candidates.push_back({&row,d});
     }
-    while (!candidates.empty()) {
-        float closest=std::min_element(candidates.begin(),candidates.end(),[](auto& a,auto& b){
-            return a.distance<b.distance;
-        })->distance;
-        auto best=std::min_element(candidates.begin(),candidates.end(),[&](auto& a,auto& b){
-            int x=a.distance<=closest+0.75f?a.rank:3;
-            int y=b.distance<=closest+0.75f?b.rank:3;
-            return x==y?a.distance<b.distance:x<y;
-        });
-        if (readRoute(*best->row,guide) && (guide.poses.front().point-*best->row->start).length()<.001f)
-            return best->row;
-        candidates.erase(best);
+    std::sort(candidates.begin(),candidates.end(),[](const Candidate& a,const Candidate& b) {
+        if (a.row->setupMs!=b.row->setupMs) return a.row->setupMs<b.row->setupMs;
+        if (a.distance!=b.distance) return a.distance<b.distance;
+        return a.row->id<b.row->id;
+    });
+    // Start with the fastest route when there is no active route here.
+    auto active=std::find_if(candidates.begin(),candidates.end(),[&](const Candidate& c){return c.row->id==current;});
+    const size_t count=candidates.size();
+    const size_t origin=active==candidates.end()?0:size_t(active-candidates.begin());
+    for (size_t step=active==candidates.end()?0:1;step<count;++step) {
+        size_t index=(origin+(direction<0?count-step:step))%count;
+        auto* row=candidates[index].row;
+        if (readRoute(*row,guide) && (guide.poses.front().point-*row->start).length()<.001f &&
+            guide.grab==row->setupMs && (guide.grab==UINT32_MAX || guide.grab<=guide.finishTime()))
+            return row;
     }
     guide={};
     return nullptr;

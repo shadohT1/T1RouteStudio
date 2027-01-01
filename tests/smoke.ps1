@@ -45,7 +45,7 @@ Copy-Item -LiteralPath 'out\T1Router\config\T1Routes.cs' -Destination "$root\con
 if ($Binds -or $DX) {
     New-Item -ItemType Directory -Path "$root\config\Modules" -Force | Out-Null
     Copy-Item -LiteralPath 'tests\clip.cs' -Destination "$root\config\smoke.cs"
-    Copy-Item -LiteralPath 'out\T1Router\config\Modules\T1Router.acs.cs',"$source\config\Modules\TerrainPicker.acs.cs","$source\config\Modules\SkyPicker.acs.cs" -Destination "$root\config\Modules"
+    Copy-Item -LiteralPath 'classic\T1Router.acs.cs',"$source\config\Modules\TerrainPicker.acs.cs","$source\config\Modules\SkyPicker.acs.cs" -Destination "$root\config\Modules"
     Copy-Item -LiteralPath 'build\Release\router_key_test.dll' -Destination "$root\plugins"
     Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0001.guide' -Destination "$root\recordings\T1Router"
     if ($DX) {
@@ -55,7 +55,9 @@ if ($Binds -or $DX) {
         Copy-Item -Path "$source\base\missions\DangerousCrossing.*" -Destination "$root\base\missions"
         Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0010.guide' -Destination "$root\recordings\T1Router"
         Copy-Item -Path 'out\T1Router\recordings\T1Router\route001[34].guide' -Destination "$root\recordings\T1Router"
-        Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0088.guide' -Destination "$root\recordings\T1Router"
+        foreach ($id in '0029','0033','0088') {
+            Copy-Item -LiteralPath "out\T1Router\recordings\T1Router\route$id.guide" -Destination "$root\recordings\T1Router"
+        }
         Copy-Item -LiteralPath 'tests\live.cs' -Destination "$root\config\smoke.cs"
     }
 } elseif ($Live) {
@@ -77,7 +79,10 @@ $p = Start-Process -FilePath $runner -WorkingDirectory $root -WindowStyle Hidden
 Get-Content "$root\runner.log"
 $log = Get-Content "$root\console.log" | Select-Object -Skip $before
 if ($DX) {
-    $log | Select-String 'ROUTER_TEST|syntax error|Unknown command|T1Router|Route saved|Route started|Failed|could not' | Select-Object -Last 26
+    $log | Select-String 'ROUTER_TEST|syntax error|Unknown command|T1Router|Route saved|Route started|Failed|could not' | Select-Object -Last 38
+    if ((Test-Path -LiteralPath "$root\config\T1RouterCycleKeys.cs") -and
+        (!($log -match 'ROUTER_TEST keys=customNext customPrevious') -or
+         !($log -match 'ROUTER_TEST retired=.*follow=13 '))) {exit 1}
     if ($p.ExitCode -ne 0 -or ($log -match 'Throw item:') -or
         !($log -match 'ROUTER_TEST automatic=open=0 rows=93 .*team=1 .*follow=0 .*auto=0') -or
         !($log -match 'ROUTER_TEST enabled=open=1 .*follow=10 .*auto=1') -or
@@ -88,14 +93,22 @@ if ($DX) {
         !($log -match 'ROUTER_TEST trimmed=.*follow=10 .*trim=[1-9]\d{3,} dots=[0-3]') -or
         !($log -match 'ROUTER_TEST clear=.*follow=0 path=0') -or
         !($log -match "ROUTER_TEST reload=.*shown=$($dxCount+1) ") -or
-        !($log -match "ROUTER_TEST switched=.*team=0 shown=$beCount follow=14 ") -or
+        !($log -match "ROUTER_TEST switched=.*team=0 shown=$beCount follow=13 ") -or
+        !($log -match 'ROUTER_TEST next=.*follow=14 ') -or
+        !($log -match 'ROUTER_TEST previous=.*follow=13 ') -or
+        !($log -match 'ROUTER_TEST wrapBack=.*follow=14 ') -or
         !($log -match 'ROUTER_TEST hurt=.*follow=14 .*moves=[1-9]') -or
         !($log -match 'ROUTER_TEST dead=.*follow=0 .*moves=[1-9]') -or
         !($log -match 'ROUTER_TEST partial=Saved interrupted partial run') -or
         !($log -match 'ROUTER_TEST deadStart=Spawn on a team') -or
-        !($log -match 'ROUTER_TEST respawn=open=0 .*team=0 .*follow=88 ') -or
+        !($log -match 'ROUTER_TEST respawn=open=0 .*team=0 .*follow=33 ') -or
         !($log -match "ROUTER_TEST wrongSide=.*selected=13 .*team=0 shown=$($beCount+1) ") -or
         !($log -match 'ROUTER_TEST disabled=open=1 .*follow=0 .*auto=0') -or
+        !($log -match 'ROUTER_TEST first=.*follow=33 .*auto=0') -or
+        !($log -match 'ROUTER_TEST second=.*follow=29 ') -or
+        !($log -match 'ROUTER_TEST third=.*follow=88 ') -or
+        !($log -match 'ROUTER_TEST wrap=.*follow=33 ') -or
+        !($log -match 'ROUTER_TEST back=.*follow=88 ') -or
         !(Select-String -LiteralPath "$root\plugins\T1Router.ini" -Pattern '^AutoSpawn=0$' -Quiet) -or
         !($log -match 'ROUTER_TEST changed=.*shown=21 follow=0 ')) {exit 1}
     $name = ($log -match 'ROUTER_TEST demo=' | Select-Object -Last 1) -replace '^.*demo=', ''
@@ -117,7 +130,10 @@ if ($Binds) {
         if (!($log -match 'Executing T1RouterKey.cs\.')) {exit 1}
     } elseif (!($log -match 'ROUTER_KEY default=open=1 rows=93 .*vertices=[1-9]') -or
         !($log -match 'ROUTER_KEY closed=open=0') -or !($log -match 'ROUTER_KEY saved=True') -or
-        !($log -match 'ROUTER_KEY option=Route menu OptionsGui::actionMap T1RouteMenu.sae')) {exit 1}
+        !($log -match 'ROUTER_KEY option=Route menu OptionsGui::actionMap T1RouteMenu.sae') -or
+        !($log -match 'ROUTER_KEY option=Next route OptionsGui::actionMap T1RouteCycle.sae') -or
+        !($log -match 'ROUTER_KEY option=Previous route OptionsGui::actionMap T1RouteCycle.sae') -or
+        !(Test-Path -LiteralPath "$root\config\T1RouterCycleKeys.cs")) {exit 1}
     if ($p.ExitCode -ne 0 -or !($log -match 'ROUTER_KEY retired=open=0') -or
         !($log -match 'ROUTER_KEY custom=open=1 rows=93 .*vertices=[1-9]') -or
         !($log -match 'ROUTER_KEY end=open=0')) {exit 1}

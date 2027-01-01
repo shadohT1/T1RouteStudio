@@ -44,6 +44,16 @@ function T1Router::Begin() {
    T1Router::Sync();
    T1RBegin();
 }
+function T1Router::Next() {
+   if (!isFunction("T1RNext") || $PlayingDemo || !isObject(2048)) return;
+   T1Router::Sync();
+   T1RNext();
+}
+function T1Router::Previous() {
+   if (!isFunction("T1RPrevious") || $PlayingDemo || !isObject(2048)) return;
+   T1Router::Sync();
+   T1RPrevious();
+}
 function T1Router::Connected() {
    T1Router::Sync();
    T1Router::Push();
@@ -63,6 +73,9 @@ function T1Router::BindInit()
    $GameBinds::CurrentMapHandle = GameBinds::GetActionMap2("actionMap.sae");
    $GameBinds::CurrentMap = "T1RouteMenu.sae";
    GameBinds::addBindCommand("Route menu", "T1Router::Toggle();");
+   $GameBinds::CurrentMap = "T1RouteCycle.sae";
+   GameBinds::addBindCommand("Next route", "T1Router::Next();", "T1Router::Release();");
+   GameBinds::addBindCommand("Previous route", "T1Router::Previous();", "T1Router::Release();");
    $GameBinds::CurrentMap = "T1RouteRecord.sae";
    GameBinds::addBindCommand("Route recording start", "T1Router::Begin();", "T1Router::Release();");
    GameBinds::addBindCommand("Route recording save", "T1RFinish();", "T1Router::Release();");
@@ -74,9 +87,11 @@ function T1Router::BindInit()
 function T1Router::Push() {
    if ($T1Router::Pushed) {
       popActionMap("T1RouteMenu.sae");
+      popActionMap("T1RouteCycle.sae");
       popActionMap("T1RouteRecord.sae");
    }
    pushActionMap("T1RouteRecord.sae");
+   pushActionMap("T1RouteCycle.sae");
    pushActionMap("T1RouteMenu.sae");
    $T1Router::Pushed = true;
 }
@@ -89,6 +104,7 @@ function T1Router::Menu()
 function T1Router::Options()
   after OptionsGui::onOpen {
    if ($T1Router::Pushed) popActionMap("T1RouteMenu.sae");
+   if ($T1Router::Pushed) popActionMap("T1RouteCycle.sae");
    if ($T1Router::Pushed) popActionMap("T1RouteRecord.sae");
    $T1Router::Pushed = false;
 }
@@ -96,6 +112,7 @@ function T1Router::Options()
 function T1Router::SaveKey()
   after OptionsGui::onClose {
    saveActionMap("config/T1RouterKey.cs", "T1RouteMenu.sae");
+   saveActionMap("config/T1RouterCycleKeys.cs", "T1RouteCycle.sae");
    saveActionMap("config/T1RouterRecordKeys.cs", "T1RouteRecord.sae");
    T1Router::Push();
 }
@@ -115,6 +132,16 @@ if (!$T1Router::Ready) {
    else {
       newActionMap("T1RouteMenu.sae");
       bindCommand(keyboard0, make, alt, "r", TO, "T1Router::Toggle();");
+   }
+   // Existing menu and recording maps must keep their saved bindings.
+   if (isFile("config/T1RouterCycleKeys.cs"))
+      exec("T1RouterCycleKeys.cs");
+   else {
+      newActionMap("T1RouteCycle.sae");
+      bindCommand(keyboard0, make, "period", TO, "T1Router::Next();");
+      bindCommand(keyboard0, break, "period", TO, "T1Router::Release();");
+      bindCommand(keyboard0, make, "comma", TO, "T1Router::Previous();");
+      bindCommand(keyboard0, break, "comma", TO, "T1Router::Release();");
    }
    if (isFile("config/T1RouterRecordKeys.cs"))
       exec("T1RouterRecordKeys.cs");

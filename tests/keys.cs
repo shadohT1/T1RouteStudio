@@ -12,7 +12,8 @@ Autoload("Modules/*.acs.cs");
 // Observe the same binds added to the Options list as the stock picker scripts.
 function TestBindings::Observe(%desc, %make, %break)
   after GameBinds::addBindCommand {
-   if (%desc == "Route menu" || %desc == "Sky menu" || %desc == "Terrain menu")
+   if (%desc == "Route menu" || %desc == "Next route" || %desc == "Previous route" ||
+       %desc == "Sky menu" || %desc == "Terrain menu")
       echo("ROUTER_KEY option=" @ %desc @ " " @ $GameBinds::CurrentMapHandle @ " " @ $GameBinds::CurrentMap @ " " @ %make);
 }
 function TestBindings::Open() {
@@ -42,6 +43,11 @@ function TestBindings::Remap() {
    echo("ROUTER_KEY options=" @ Control::getId("OptionsGui::actionMap"));
    newActionMap("T1RouteMenu.sae");
    bindCommand(keyboard0, make, "f8", TO, "T1Router::Toggle();");
+   newActionMap("T1RouteCycle.sae");
+   bindCommand(keyboard0, make, "f11", TO, "T1Router::Next();");
+   bindCommand(keyboard0, break, "f11", TO, "T1Router::Release();");
+   bindCommand(keyboard0, make, "f12", TO, "T1Router::Previous();");
+   bindCommand(keyboard0, break, "f12", TO, "T1Router::Release();");
    GuiLoadContentCtrl(MainWindow,"gui/MainMenu.gui");
    schedule("TestBindings::Saved();",0.5);
 }

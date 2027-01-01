@@ -10,7 +10,8 @@ std::string safeName(std::string name);
 fs::path libraryRoot();
 bool readRoute(const Route& row,Guide& g);
 bool onSide(const Route& row,const std::string& key,int team);
-const Route* spawnRoute(std::vector<Route>& rows,const std::string& key,int team,Point position,Guide& guide);
+const Route* spawnRoute(std::vector<Route>& rows,const std::string& key,int team,Point position,Guide& guide,
+                        unsigned current=0,int direction=1);
 void scanLibrary(std::vector<Route>& list,const std::vector<Route>* playlist=nullptr,
                  const std::vector<Route>* prior=nullptr);
 bool setSpawnEligible(Route& r,bool eligible);

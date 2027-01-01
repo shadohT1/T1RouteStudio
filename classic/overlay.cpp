@@ -54,7 +54,7 @@ struct MapStroke { bool carry; std::vector<ImVec2> points; };
 enum class Operation { None, Follow, Rename, Trash, Export, Eligibility, AssignBE, AssignDS, Folder };
 struct Browser {
     bool open{}, reveal{}, rescan{}, settings{}, changed{};
-    bool automatic{}, configured{},justEnabled{},detailOnly{},seenFocus{};
+    bool automatic{}, configured{},detailOnly{},seenFocus{};
     uint32_t lastLife{},pinned{};
     int team{-1}, result{}, side{};
     std::string mission, key, message;
@@ -209,9 +209,9 @@ void hud(const View& v) {
     bool started=tracking?follow.progress.started:t>0;
     bool done=tracking?follow.progress.done:t>=finish;
     float traveled=g.distanceAt(t);
-    ui.trim=t;
-    // Clip only the travelled portion. The whole route ahead stays visible.
-    Time aim=started?(tracking?g.timeAt(traveled+20.f):std::min(finish,t+500)):0;
+    // Progress drives the clock. All world geometry starts at the ball.
+    Time aim=started?(tracking?g.timeAt(traveled+20.f):t+std::min(500u,finish-t)):0;
+    ui.trim=aim;
     auto target=g.position(aim);
     ImVec2 screenTarget{};
     bool inView=camera.ready && camera.screen(target,screenTarget) && onScreen(screenTarget);
@@ -236,7 +236,7 @@ void hud(const View& v) {
     // Draw connected strokes. Outlining every tiny packet separately put dark
     // crossbars at joins that moved as each segment changed apparent length.
     static std::vector<ImVec2> stroke;
-    projectRoute(g,t,camera,stroke,ui.lines,ui.inView,[&](const auto& points,bool carry){
+    projectRoute(g,aim,camera,stroke,ui.lines,ui.inView,[&](const auto& points,bool carry){
         draw->AddPolyline(points.data(),int(points.size()),ink,0,style.thickness+1.6f);
         draw->AddPolyline(points.data(),int(points.size()),carry?style.carry:style.line,0,style.thickness);
     });
@@ -254,7 +254,7 @@ void hud(const View& v) {
     }
     auto marker=[&](Time ms,ImU32 c,float radius) {
         ImVec2 p;
-        if (ms<=t || ms>finish) return;
+        if (ms<=aim || ms>finish) return;
         Point world=g.position(ms);
         if (!camera.screen(world,p) || !onScreen(p)) return;
         Point delta=world-target;
@@ -264,9 +264,10 @@ void hud(const View& v) {
     if (g.grab!=UINT32_MAX) marker(g.grab,style.carry,style.size+1);
     marker(finish,style.finish,style.size+1);
     if (style.details) {
-        for (auto m=std::upper_bound(g.markers40.begin(),g.markers40.end(),t);m!=g.markers40.end();++m)
+        for (auto m=std::upper_bound(g.markers40.begin(),g.markers40.end(),aim);m!=g.markers40.end();++m)
             marker(*m,style.normal,style.size*.75f);
-        for (Time ms:g.boosts) marker(ms,style.boost,style.size);
+        for (auto m=std::upper_bound(g.boosts.begin(),g.boosts.end(),aim);m!=g.boosts.end();++m)
+            marker(*m,style.boost,style.size);
     }
     ui.pathVertices=draw->VtxBuffer.Size-first;
     if (style.debug) {
@@ -604,25 +605,43 @@ void refreshRows() {
     ui.rescan=false;
 }
 
-void checkSpawn(const View& v) {
-    if (!v.connected || v.replay || !v.player || !v.spawnReady ||
-        !v.life || ui.lastLife==v.life || ui.key.empty() || (ui.team!=0 && ui.team!=1)) return;
-    if (ui.automatic && needsRows()) return;
-    ui.lastLife=v.life;
-    Point start=ui.justEnabled?v.position:v.spawnPosition;
-    ui.justEnabled=false;
-    if (ui.pinned==v.life || !ui.automatic || v.timed || (v.marking && !v.interrupted) || !style.path) return;
-    unload();
+bool atSpawn(const View& v) {
+    return v.connected && !v.replay && v.player && v.spawnReady && v.life &&
+           !ui.key.empty() && (ui.team==0 || ui.team==1);
+}
+
+// Direction zero is automatic. A key press replaces the current selection
+// only when another usable route exists at this life's original spawn.
+void selectSpawn(const View& v,int direction) {
     refreshRows();
     auto guide=std::make_shared<Guide>();
-    if (const auto* r=spawnRoute(ui.rows,ui.key,ui.team,start,*guide)) {
-        follow={std::move(guide),*r,{},true};
-        ui.followCurrent=true;
-        ui.loaded=0;
-        ui.selected=r->id;
-        ui.dirty=ui.reveal=true;
-        notice(r->file.empty()?"Spawn route #"+std::to_string(r->id):"Spawn route "+r->credit);
-    } else notice("No matching route at this spawn.");
+    const unsigned current=direction?(follow.g?follow.route.id:v.active):0;
+    const auto* r=spawnRoute(ui.rows,ui.key,ui.team,v.spawnPosition,*guide,current,direction);
+    if (!r) {
+        notice(current?"No other route at this spawn.":"No matching route at this spawn.");
+        return;
+    }
+    if (direction) {
+        stopPractice();
+        pinLife(v.life);
+        if (!style.path) { style.path=true; ui.changed=true; }
+    }
+    follow={std::move(guide),*r,{},direction==0};
+    ui.followCurrent=true;
+    ui.loaded=0;
+    ui.selected=r->id;
+    ui.dirty=ui.reveal=true;
+    char timing[48]{};
+    if (r->setupMs!=UINT32_MAX) sprintf_s(timing,"   Grab %.3f s",r->setupMs/1000.);
+    notice((r->file.empty()?"Spawn route #"+std::to_string(r->id):"Spawn route "+r->credit)+timing);
+}
+
+void checkSpawn(const View& v) {
+    if (ui.lastLife==v.life || !atSpawn(v) || (ui.automatic && needsRows())) return;
+    ui.lastLife=v.life;
+    if (ui.pinned==v.life || !ui.automatic || v.timed || (v.marking && !v.interrupted) || !style.path) return;
+    unload();
+    selectSpawn(v,0);
 }
 
 void spawnToggle() {
@@ -639,7 +658,6 @@ void spawnToggle() {
             notice("Auto on spawn changed for this session only. Cannot save T1Router.ini.");
         if (!ui.automatic && follow.fromSpawn) unload();
         if (ui.automatic && !follow.g && ui.pinned!=ui.lastLife) {
-            ui.justEnabled=true;
             ui.lastLife=0;
         }
     }
@@ -989,7 +1007,10 @@ bool installOverlay() {
     return DetourTransactionCommit()==NO_ERROR;
 }
 void unload() { follow={}; }
-void pinLife(uint32_t life) {ui.lastLife=ui.pinned=life;ui.justEnabled=false;}
+void pinLife(uint32_t life) {ui.lastLife=ui.pinned=life;}
+void cycleRoute(const View& v,int direction) {
+    if (!ui.open && atSpawn(v) && !needsRows()) selectSpawn(v,direction);
+}
 bool needsRows() {return !ui.playlistKnown;}
 const Route* practiceRoute(unsigned id,bool replay) {
     if (!id || id>ui.playlist.size()) return nullptr;
@@ -1018,7 +1039,6 @@ void setMission(const char* name,int team) {
         ui.editId=ui.selected=ui.loaded=ui.side=ui.result=0;
         ui.search[0]=0; ui.reveal=true;
         ui.lastLife=ui.pinned=0;
-        ui.justEnabled=false;
         ui.dirty=true;
     }
     ui.team=team;

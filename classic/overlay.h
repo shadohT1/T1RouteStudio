@@ -21,6 +21,7 @@ struct Route {
     bool partial{};
     std::string displayFile{};
     bool assignable{};
+    Time setupMs{UINT32_MAX}; // From route start to grab, or unknown.
 };
 struct View {
     const Guide* guide{};
@@ -51,6 +52,7 @@ bool hasPractice();
 void refreshLibrary();
 void unload();
 void pinLife(uint32_t life);
+void cycleRoute(const View& v,int direction);
 void notice(std::string text);
 const char* status();
 }

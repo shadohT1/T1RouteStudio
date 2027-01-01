@@ -97,6 +97,56 @@ void browserChecks() {
     REQUIRE(input(nullptr,nullptr,&e) && !ui.open);
     e.action=2;
     REQUIRE(input(nullptr,nullptr,&e) && !held[0][1]);
+    // Same camera for follow and timed practice. Both the grab and the
+    // first boost are between the player and the ball and must disappear.
+    camera={};
+    camera.vp[2]=800; camera.vp[3]=600;
+    camera.m[0]=camera.m[5]=camera.m[10]=camera.m[15]=1;
+    camera.proj[0]=camera.proj[5]=1;
+    camera.proj[10]=camera.proj[11]=-1; camera.proj[14]=-2;
+    camera.prepare(600);
+    camera.ready=true;
+    auto path=std::make_shared<Guide>();
+    path->duration=800; path->grab=200; path->boosts={200,600};
+    for (Time i=0;i<=8;++i) path->poses.push_back({100*i,{10.f*i,0,-100.35f},0});
+    path->indexPath();
+    style.details=true;
+    auto paint=[&] {
+        ui.lines=ui.inView=ui.dots=0;
+        layout(io,800,600);
+        gui::NewFrame();
+        hud(v);
+        gui::Render();
+    };
+    follow={path,ui.rows[0],{}};
+    follow.progress.started=true;
+    follow.progress.ms=100;
+    paint();
+    REQUIRE(ui.trim==300 && std::abs(ui.targetX-520)<=1 && ui.lines==5 && ui.inView==5 && ui.dots==4);
+    // Compare the old player cutoff with the actual HUD cutoff. The tail
+    // occupied 80 pixels in this view. Both strokes must end at x=720.
+    auto strokeStart=[&](Time from) {
+        int lines=0,visible=0;
+        std::vector<ImVec2> stroke;
+        float first=-1,last=-1;
+        projectRoute(*path,from,camera,stroke,lines,visible,[&](const auto& points,bool) {
+            if (first<0) first=points.front().x;
+            last=points.back().x;
+        });
+        REQUIRE(std::abs(last-720)<.01f);
+        return first;
+    };
+    REQUIRE(std::abs(strokeStart(follow.progress.ms)-440)<.01f);
+    REQUIRE(std::abs(strokeStart(ui.trim)-520)<.01f);
+    follow.progress.ms=700;
+    paint();
+    REQUIRE(ui.trim==800 && ui.lines==0 && ui.dots==1);
+    unload();
+    v.guide=path.get(); v.active=1; v.elapsed=100;
+    paint();
+    REQUIRE(ui.trim==600 && ui.lines==2 && ui.dots==2);
+    v.guide=nullptr; v.active=v.elapsed=0;
+    style.details=false;
     resetRows();
     REQUIRE(!needsRows() && !practiceRoute(1,false));
     setMission("DX",1);
@@ -107,6 +157,14 @@ void browserChecks() {
     ++v.life;
     checkSpawn(v);
     REQUIRE(follow.g && follow.fromSpawn && follow.route.file==file);
+    auto only=follow.g;
+    cycleRoute(v,1);
+    REQUIRE(follow.g==only);
+    unload();
+    ui.automatic=false;
+    v.position={200,0,0};
+    cycleRoute(v,-1);
+    REQUIRE(follow.g && !follow.fromSpawn && follow.route.file==file && ui.pinned==v.life);
     REQUIRE(fs::remove(file) && fs::remove(file.parent_path()) && fs::remove(root/"MyRoutes"));
     gui::DestroyContext(ui.context);
     ui.context=nullptr;

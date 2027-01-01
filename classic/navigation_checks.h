@@ -101,8 +101,28 @@ inline void navigationChecks() {
     auto demo=playlist;
     CHECK(spawnRoute(demo,missionKey("DX"),0,{0,0,0},g)==&demo[1]);
     CHECK(demo[0].start && demo[1].start);
-    CHECK(fs::remove(demos/"route0001.guide") && fs::remove(demos/"route0002.guide"));
-    CHECK(fs::remove(demos) && fs::remove("recordings"));
+    // The slower grab is closer and has the shorter total run. The other
+    // guide wins on setup alone, even though it ends in a drop.
+    demo=playlist;
+    for (auto& row:demo) {
+        bool slow=row.id==1;
+        row.duration=slow?900:1000;
+        uint32_t header[]={0x31473154,row.duration,slow?800u:200u,2,0};
+        Pose poses[]={{0,{slow?.1f:8.f,0,0},0},{row.duration,{50,0,0},0}};
+        std::ofstream out(demos/(slow?"route0001.guide":"route0002.guide"),std::ios::binary);
+        out.write(reinterpret_cast<char*>(header),sizeof header);
+        out.write(reinterpret_cast<char*>(poses),sizeof poses);
+        CHECK(out.good());
+    }
+    Guide picked;
+    auto pick=[&](unsigned current=0,int dir=1) {
+        return spawnRoute(demo,missionKey("DX"),0,{},picked,current,dir);
+    };
+    CHECK(pick()==&demo[1] && picked.grab==200);
+    CHECK(pick(2)==&demo[0] && pick(1)==&demo[1] && pick(2,-1)==&demo[0]);
+    demo[1].spawnStart=false;
+    CHECK(!pick(1) && pick(2)==&demo[0]);
+    demo[1].spawnStart=true;
     Capture c{1,1,0,"DX",0,{}};
     for (Time t=0;t<=96;t+=32) {
         MoveKey m{t,{},Point{t<=64?0.f:2.f,0,0},0,15,t<=64?64u:96u};
@@ -116,6 +136,12 @@ inline void navigationChecks() {
     CHECK(rows.size()==1 && rows[0].start && readRoute(rows[0],g));
     CHECK(g.poses.size()==2 && g.poses[0].ms==64 && g.poses[1].ms==96 && g.buttons(30,50)==1);
     auto id=rows[0].id;
+    // An eligible unmarked run remains selectable after both known grabs.
+    demo.push_back(rows[0]);
+    CHECK(pick()==&demo[1] && pick(1)==&demo[2] && pick(id)==&demo[1]);
+    CHECK(pick(2,-1)==&demo[2] && pick(id,-1)==&demo[0]);
+    CHECK(fs::remove(demos/"route0001.guide") && fs::remove(demos/"route0002.guide"));
+    CHECK(fs::remove(demos) && fs::remove("recordings"));
     CHECK(setSpawnEligible(rows[0],false));
     auto exported=exportLegacy(rows[0],g);
     CHECK(!exported.empty() && exportLegacy(rows[0],g).empty());

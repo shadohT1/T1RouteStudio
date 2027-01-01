@@ -9,7 +9,8 @@ using namespace router;
 using Callback = const char* (__cdecl*)(void*, int, int, const char**);
 using AddCommand = void (__thiscall*)(void*, int, const char*, Callback, int);
 using Print = void (__cdecl*)(void*, const char*, ...);
-enum { Begin = 1, Finish, Cancel, Load, Step, Clear, Panel, Row, Status, World, Match, Life, ResetRows, StopTimed };
+enum { Begin = 1, Finish, Cancel, Load, Step, Clear, Panel, Row, Status, World, Match, Life, ResetRows, StopTimed,
+       NextRoute, PreviousRoute };
 
 template<typename T> T at(uintptr_t addr) {
     T value;
@@ -312,6 +313,10 @@ const char* __cdecl command(void* console, int id, int argc, const char** argv) 
     try {
         if (id == Clear) { practice.stop(); unload(); pinLife(lives.id); return ""; }
         if (id == StopTimed) { practice.stop(); return ""; }
+        if ((id==NextRoute || id==PreviousRoute) && argc==1) {
+            cycleRoute(currentView(),id==NextRoute?1:-1);
+            return "";
+        }
         if (id == ResetRows) { practice.stop(); resetRows(); return ""; }
         if (id == Life && argc==2) {
             if (!strcmp(argv[1],"death")) playerDied();
@@ -442,5 +447,7 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
     add(console, Life, "T1RLife", command, 0);
     add(console, ResetRows, "T1RResetRows", command, 0);
     add(console, StopTimed, "T1RStopTimed", command, 0);
+    add(console, NextRoute, "T1RNext", command, 0);
+    add(console, PreviousRoute, "T1RPrevious", command, 0);
     return TRUE;
 }

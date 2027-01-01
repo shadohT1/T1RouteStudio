@@ -67,6 +67,13 @@ function routerOpenDX() {
    // The binds test saves F8 in this same disposable client.
    $routerDXKey = "default";
    if (isFile("config/T1RouterKey.cs")) $routerDXKey = "custom";
+   $routerNext = "next";
+   $routerPrevious = "previous";
+   if (isFile("config/T1RouterCycleKeys.cs")) {
+      $routerNext = "customNext";
+      $routerPrevious = "customPrevious";
+   }
+   echo("ROUTER_TEST keys=" @ $routerNext @ " " @ $routerPrevious);
    RouterTestPress($routerDXKey);
    schedule("routerToggleDX();",0.5);
 }
@@ -143,6 +150,16 @@ function routerDoneDX() {
 function routerBE() {
    echo("ROUTER_TEST switched=" @ T1RStatus());
    T1RBrowser(0);
+   if ($routerNext == "customNext") {
+      RouterTestPress("next");
+      echo("ROUTER_TEST retired=" @ T1RStatus());
+   }
+   RouterTestPress($routerNext);
+   echo("ROUTER_TEST next=" @ T1RStatus());
+   RouterTestPress($routerPrevious);
+   echo("ROUTER_TEST previous=" @ T1RStatus());
+   RouterTestPress($routerPrevious);
+   echo("ROUTER_TEST wrapBack=" @ T1RStatus());
    // Keep the local Player pointer through death without a kill-message RPC.
    // Near-lethal damage alone must leave the recording and guidance active.
    focusServer();
@@ -187,6 +204,18 @@ function routerWrongSide() {
 }
 function routerDisabledDX() {
    echo("ROUTER_TEST disabled=" @ T1RStatus());
+   T1RBrowser(0);
+   RouterTestPress($routerNext);
+   echo("ROUTER_TEST first=" @ T1RStatus());
+   RouterTestPress($routerNext);
+   echo("ROUTER_TEST second=" @ T1RStatus());
+   RouterTestPress($routerNext);
+   echo("ROUTER_TEST third=" @ T1RStatus());
+   RouterTestPress($routerNext);
+   echo("ROUTER_TEST wrap=" @ T1RStatus());
+   RouterTestPress($routerPrevious);
+   echo("ROUTER_TEST back=" @ T1RStatus());
+   T1RBrowser(10);
    T1RWorld("StonehengeLT",0);
    schedule("routerChanged();",0.4);
 }

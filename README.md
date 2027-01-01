@@ -1,6 +1,6 @@
 # T1RouteStudio
 
-Record and follow ski routes in **Starsiege: Tribes**. The plugin shows the full path to the finish. The part behind you disappears as you advance. You control the player.
+Record and follow ski routes in **Starsiege: Tribes**. The plugin shows the full path from the target ball to the finish. You control the player.
 
 [Build and install](#build-and-install) · [Record a route](#record-a-route) · [Follow a route](#follow-a-route) · [Import a demo](#import-a-demo) · [Run the tests](#run-the-tests)
 
@@ -9,6 +9,8 @@ Record and follow ski routes in **Starsiege: Tribes**. The plugin shows the full
 | Default key | Function |
 | --- | --- |
 | **Alt+R** | Open or close the library. |
+| **Period (.)** | Select the next route at your spawn. |
+| **Comma (,)** | Select the previous route at your spawn. |
 | **Esc** | Close the library. |
 | **Alt+G** | Start a recording. |
 | **Alt+H** | Save the recording. |
@@ -62,7 +64,9 @@ Use a compatible plugin loader and a LastHope client that loads modules at start
 4. Start Tribes with the OpenGL renderer.
 5. Press **Alt+R**. The route library opens.
 
-T1RouteStudio uses the original T1Router file names. Keep `plugins\T1Router.ini`, `config\T1RouterKey.cs` and `config\T1RouterRecordKeys.cs` when you update the plugin. Do not install the test DLL or the test launcher.
+T1RouteStudio uses the original T1Router file names. Keep `plugins\T1Router.ini`, `config\T1RouterKey.cs`, `config\T1RouterCycleKeys.cs` and `config\T1RouterRecordKeys.cs` when you update the plugin. Do not install the test DLL or the test launcher.
+
+To change a key, go to **Options → Binds** in the main menu. Select **Route menu**, **Next route**, **Previous route** or a recording command. Assign a key. Close Options to save the change.
 
 ## Record a route
 
@@ -72,9 +76,9 @@ T1RouteStudio uses the original T1Router file names. Keep `plugins\T1Router.ini`
 4. Ski the route.
 5. At the finish, press **Alt+H**.
 
-The plugin saves the route in `Documents\MyRoutes\<map>`. To open this directory, select **Settings → Open MyRoutes**. You can also use **Begin**, **Save run** and **Cancel** in the library.
+The plugin saves each recording as a `.t1route` file in `Documents\MyRoutes\<map>`. To open this directory, select **Settings → Open MyRoutes**. Imported demos and guides are in `Recordings\T1Router` in the game directory.
 
-To change a key, go to **Options → Binds**. Select **Route menu** or a recording command. Close Options to save the change.
+You can also use **Begin**, **Save run** and **Cancel** in the library.
 
 ### If the recording stops
 
@@ -93,9 +97,9 @@ A `.t1route` file can contain up to 200,000 moves. Each T1M2 record contains the
 2. Press **Alt+R**.
 3. Select a route in the list. The library closes and the path appears.
 4. Move to the start.
-5. Follow the white target.
+5. Follow the white target ball.
 
-To stop, open the library and select **Unload**. A turn, a stop or a change of direction does not restore the part you completed.
+The line and the markers behind the ball disappear as you advance. A turn, a stop or a change of direction does not restore them. To stop guidance, open the library and select **Unload**.
 
 The library shows routes for your team only. **BE** means Blood Eagle. **DS** means Diamond Sword. A team change clears the active route. Dangerous Crossing, Stonehenge and Hildebrand each share routes with their LT version.
 
@@ -115,11 +119,11 @@ Use **Settings** to change the colors, line width, marker size and interface sca
 
 **AUTO-LOAD AT SPAWN is OFF by default.** Select this button in the library or in **Settings** to change it. The plugin saves the setting in `plugins\T1Router.ini`.
 
-- The plugin checks for a route start within 10 m of the spawn point.
-- If several starts are within 0.75 m of the nearest start, personal routes have priority. Successful captures are next.
-- If you switch this function on after spawn, the plugin can check your current position.
-- If you select a route or **Unload**, the plugin keeps your choice until the next spawn.
-- If you switch this function off, the plugin clears only a route that it loaded automatically.
+The plugin checks your team's routes that start within 10 m of your spawn point. It selects the shortest time from the route start to the flag grab. A capture and the time to finish have no effect on the order. Routes without a recorded grab time come last. For equal times, the nearest start comes first.
+
+With the library closed, press **period** for the next route or **comma** for the previous route. Both keys work with automatic loading off. If no route is active, either key selects the fastest route. The list repeats at each end. It uses the same spawn point until you respawn, even if you move away.
+
+If you select a route or **Unload**, the plugin keeps your choice until the next spawn. If you switch automatic loading off, the plugin clears only a route that it loaded automatically.
 
 Use **Eligible at spawn** to include or exclude a personal route. The plugin excludes partial routes, routes without a team and demo clips that start mid-run.
 
@@ -230,6 +234,7 @@ If the playlist does not load at startup, run `exec("T1Routes.cs");`. Replace `1
 | `T1RList("Stonehenge");` | List matching routes. |
 | `T1RPlay(1);` | Play a compatible demo from the main menu. |
 | `T1RBrowser(1);` | Open the classic library at the selected route. |
+| `T1RNext();` / `T1RPrevious();` | Change routes at your spawn in the classic client. |
 | `T1RGuide(1);` | Start practice or show cues in the matching demo. |
 | `T1RStop();` | Stop guidance. |
 | `T1RBegin();` / `T1RFinish();` / `T1RCancel();` | Start, save or cancel a personal recording. |
