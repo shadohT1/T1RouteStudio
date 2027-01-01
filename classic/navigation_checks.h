@@ -43,6 +43,9 @@ inline void navigationChecks() {
             auto wally=at({359.078f,96.5661f,137.474f});
             CHECK(wally.size()==2 && be[wally[0]].id==13 && be[wally[1]].id==14);
             CHECK(spawnRoute(be,wally,selected)==&be[0] && selected.grab==41600 && selected.duration==57276);
+            CHECK(be[0].setupMs==25794 && be[1].setupMs==42493);
+            CHECK(selected.setupRemaining(0)==25794 && selected.setupRemaining(15806)==25794);
+            CHECK(selected.setupRemaining(16806)==24794 && selected.setupRemaining(41600)==0);
             auto single=at({349.875f,70.0815f,104.885f});
             CHECK(single.size()==1 && be[single[0]].id==90 && !spawnRoute(be,single,selected,90));
             CHECK(at({350.53f,65.5246f,104.837f}).empty());
@@ -50,6 +53,14 @@ inline void navigationChecks() {
             CHECK(pair.size()==2 && be[pair[0]].id==89 && be[pair[1]].id==24);
             auto triple=at({424.733f,131.453f,147.416f});
             CHECK(triple.size()==3 && be[triple[0]].id==33 && be[triple[1]].id==29 && be[triple[2]].id==88);
+            // Stonehenge #62 takes longer on the demo clock but moves to
+            // the flag faster than #77 after settling and waiting at spawn.
+            std::vector<Route> sh={{77,"SH",0,"","",0,"1.1"},{62,"SH",0,"","",0,"1.1"}};
+            auto sorted=spawnOrder(sh,missionKey("StonehengeLT"),0,{239.51f,293.54f,131.424f});
+            CHECK(sorted.size()==2 && sh[1].grabMs>sh[0].grabMs);
+            CHECK(sh[1].setupMs==23921 && sh[0].setupMs==29300);
+            CHECK(spawnRoute(sh,sorted,selected)==&sh[1] && selected.setupMs==23921);
+            CHECK(spawnRoute(sh,sorted,selected,62)==&sh[0] && selected.setupMs==29300);
             fs::current_path(base);
         }
         auto dx=load(10);
@@ -73,6 +84,23 @@ inline void navigationChecks() {
             CHECK((end-g.poses.back().point).length()>100.f);
         }
     }
+    // Only the initial wait is excluded. The player settles, jumps without
+    // horizontal input, stops again, and eventually grabs the flag.
+    Guide motion;
+    motion.duration=7000; motion.grab=6000;
+    motion.poses={{0,{0,0,2},0},{120,{0,0,1.6f},0},{2000,{.04f,0,1.6f},0},
+                  {2100,{.04f,0,1.9f},0},{5000,{.04f,0,1.9f},0},{7000,{40,0,2},0}};
+    motion.indexPath();
+    CHECK(motion.setupMs==4000 && motion.setupRemaining(5000)==1000);
+    motion.poses[3].discontinuity=1;
+    motion.indexPath();
+    CHECK(motion.setupMs==UINT32_MAX);
+    motion.grab=1000;
+    motion.indexPath();
+    CHECK(motion.setupMs==UINT32_MAX);
+    motion.grab=UINT32_MAX;
+    motion.indexPath();
+    CHECK(motion.setupMs==UINT32_MAX && motion.setupRemaining(50)==UINT32_MAX);
     Guide g;
     g.poses={{0,{0,0,0},0},{100,{10,0,0},0},{200,{500,0,0},1},{300,{510,0,0},0}};
     g.grab=UINT32_MAX;
@@ -123,14 +151,14 @@ inline void navigationChecks() {
     auto demo=playlist;
     CHECK(spawnRoute(demo,spawnOrder(demo,missionKey("DX"),0,{}),g)==&demo[1]);
     CHECK(demo[0].start && demo[1].start);
-    // The slower grab is closer and has the shorter total run. The other
-    // guide wins on setup alone, even though it ends in a drop.
+    // The second guide has a later grab and a longer total run, but the
+    // initial wait makes its movement-to-grab interval the shortest.
     demo=playlist;
     for (auto& row:demo) {
         bool slow=row.id==1;
         row.duration=slow?900:1000;
-        uint32_t header[]={0x31473154,row.duration,slow?800u:200u,2,0};
-        Pose poses[]={{0,{slow?.1f:.5f,0,0},0},{row.duration,{50,0,0},0}};
+        uint32_t header[]={0x31473154,row.duration,slow?800u:900u,3,0};
+        Pose poses[]={{0,{slow?.1f:.5f,0,0},0},{700,{slow?30.f:.5f,0,0},0},{row.duration,{50,0,0},0}};
         std::ofstream out(demos/(slow?"route0001.guide":"route0002.guide"),std::ios::binary);
         out.write(reinterpret_cast<char*>(header),sizeof header);
         out.write(reinterpret_cast<char*>(poses),sizeof poses);
@@ -140,7 +168,8 @@ inline void navigationChecks() {
     auto pick=[&](unsigned current=0,int dir=1) {
         return spawnRoute(demo,spawnOrder(demo,missionKey("DX"),0,{}),picked,current,dir);
     };
-    CHECK(pick()==&demo[1] && picked.grab==200);
+    CHECK(pick()==&demo[1] && picked.grab==900 && picked.setupMs==200);
+    CHECK(demo[0].setupMs==800 && demo[1].setupMs==200);
     CHECK(pick(2)==&demo[0] && pick(1)==&demo[1] && pick(2,-1)==&demo[0]);
     demo[1].spawnStart=false;
     CHECK(!pick(1) && pick(2)==&demo[0]);

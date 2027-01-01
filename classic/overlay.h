@@ -21,7 +21,8 @@ struct Route {
     bool partial{};
     std::string displayFile{};
     bool assignable{};
-    Time setupMs{UINT32_MAX}; // From route start to grab, or unknown.
+    Time grabMs{UINT32_MAX},setupMs{UINT32_MAX}; // Demo clock and movement-to-grab interval.
+    bool headerChecked{};
     bool atCurrentSpawn{};
 };
 struct View {

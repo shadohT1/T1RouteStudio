@@ -93,9 +93,9 @@ if ($DX) {
         !($log -match 'ROUTER_TEST trimmed=.*follow=10 .*trim=[1-9]\d{3,} dots=[0-3]') -or
         !($log -match 'ROUTER_TEST clear=.*follow=0 path=0') -or
         !($log -match "ROUTER_TEST reload=.*shown=$($dxCount+1) ") -or
-        !($log -match "ROUTER_TEST switched=.*team=0 shown=$beCount follow=13 ") -or
-        !($log -match 'ROUTER_TEST next=.*follow=14 ') -or
-        !($log -match 'ROUTER_TEST previous=.*follow=13 ') -or
+        !($log -match "ROUTER_TEST switched=.*team=0 shown=$beCount follow=13 .*setupMs=25794") -or
+        !($log -match 'ROUTER_TEST next=.*follow=14 .*setupMs=42493') -or
+        !($log -match 'ROUTER_TEST previous=.*follow=13 .*setupMs=25794') -or
         !($log -match 'ROUTER_TEST wrapBack=.*follow=14 ') -or
         !($log -match 'ROUTER_TEST hurt=.*follow=14 .*moves=[1-9]') -or
         !($log -match 'ROUTER_TEST dead=.*follow=0 .*moves=[1-9]') -or
@@ -103,7 +103,7 @@ if ($DX) {
         !($log -match 'ROUTER_TEST deadStart=Spawn on a team') -or
         !($log -match 'ROUTER_TEST neighbor=open=0 .*team=0 .*follow=90 ') -or
         !($log -match 'ROUTER_TEST only=.*follow=90 ') -or
-        !($log -match 'ROUTER_TEST respawn=open=0 .*team=0 .*follow=33 ') -or
+        !($log -match 'ROUTER_TEST respawn=open=0 .*team=0 .*follow=33 .*setupMs=11621') -or
         !($log -match "ROUTER_TEST wrongSide=.*selected=33 .*team=0 shown=$($beCount+1) follow=33 ") -or
         !($log -match 'ROUTER_TEST disabled=open=1 .*follow=0 .*auto=0') -or
         !($log -match 'ROUTER_TEST first=.*follow=33 .*auto=0') -or

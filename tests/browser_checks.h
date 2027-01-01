@@ -60,8 +60,8 @@ void browserChecks() {
     };
     draw(); draw();
     REQUIRE(ui.visible==2500 && ui.selected==1 && !ui.dirty && ui.mouse.x==400);
-    REQUIRE(std::string(rowState(ui.rows[0],v))=="Following" && rowTiming(ui.rows[0])=="Grab 41.600s");
-    REQUIRE(ui.initialWait==15806);
+    REQUIRE(std::string(rowState(ui.rows[0],v))=="Following" && rowTiming(ui.rows[0])=="Setup 25.794s");
+    REQUIRE(ui.rows[0].setupMs==25794 && ui.rows[0].grabMs==41600 && ui.rows[0].headerChecked);
     auto click=[&](float dx,float dy) {
         send(11,dx);send(12,dy);draw();
         send(2,1,1);draw();send(2,0,2);draw();
@@ -104,7 +104,7 @@ void browserChecks() {
     rankSpawn(v);
     draw();
     REQUIRE(ui.visible==2500 && ui.selected==6 && ui.filtered[1]==3 && ui.filtered[2]==1);
-    REQUIRE(rowTiming(ui.rows[5])=="Grab 0.200s" && std::string(rowState(ui.rows[3],v))=="This spawn");
+    REQUIRE(rowTiming(ui.rows[5])=="Setup 0.200s" && std::string(rowState(ui.rows[3],v))=="This spawn");
     ++v.life;
     v.spawnPosition={8.7f,0,0};
     rankSpawn(v);

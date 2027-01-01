@@ -9,6 +9,7 @@ std::string missionKey(std::string name);
 std::string safeName(std::string name);
 fs::path libraryRoot();
 bool readRoute(const Route& row,Guide& g);
+void cacheRouteTiming(Route& row);
 bool onSide(const Route& row,const std::string& key,int team);
 // Stock and LT can place the same drop point at different heights.
 inline bool nearSpawn(Point delta) {

@@ -111,7 +111,7 @@ The library shows routes for your team only. **BE** means Blood Eagle. **DS** me
 | Red | Finish |
 | Orange | Possible disc jump |
 
-The display shows the distance to the start. It then shows the time left at the recorded speed. In **Settings**, select **Estimate time at current speed** to change the estimate.
+The display shows the distance to the start. If the route has a measured setup, the timer then shows the time to the flag grab. After the grab, it shows the time to the finish. Select **Settings → Estimate time at current speed** to see an estimate to the finish at your current speed.
 
 Use **Settings** to change the colors, line width, marker size and interface scale. Use **Extra markers** to show dots at 40 m intervals and possible disc jumps.
 
@@ -119,9 +119,11 @@ Use **Settings** to change the colors, line width, marker size and interface sca
 
 **AUTO-LOAD AT SPAWN is OFF by default.** Select this button in the library or in **Settings** to change it. The plugin saves the setting in `plugins\T1Router.ini`.
 
-The plugin selects the fastest route for **your spawn**. It measures the time from the recorded start to the flag grab. This time includes any wait at the start. A capture and the total time have no effect on the order. Routes without a recorded grab time come last. For equal times, the nearest start comes first.
+The plugin selects the fastest route for **your spawn**. **Setup** is the time from the first movement to the flag grab. The plugin excludes the wait at spawn. It counts all stops after you start moving. A capture and the total time have no effect on the order. Routes without a measurable approach or a recorded grab come last. For equal setup times, the nearest start comes first.
 
-The library lists the routes for your spawn first. **Following** identifies the active route. **Preview** identifies a selection that is not active. **Grab** is the time to the flag. **Total** is the duration of the full run. The details show a wait of one second or more if the recording starts with stationary samples.
+The library lists the routes for your spawn first. **Following** identifies the active route. **Preview** identifies a selection that is not active. **Total** is the duration of the full recording. The details show the excluded wait if it is at least one second.
+
+The plugin estimates departure from position samples. It uses the sample just before the first clear movement. It ignores small position changes and the initial drop to the ground. Existing guides use this calculation automatically. Demo playback, timed practice and flag markers keep their original timestamps.
 
 The plugin compares the recorded start positions with your spawn point. It looks up to 3 m horizontally and 3 m vertically to allow for differences between maps and their LT versions. It groups starts within 1 m horizontally and 3 m vertically of the nearest match. If no start matches, you can still select a route from the team list.
 

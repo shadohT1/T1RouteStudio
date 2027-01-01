@@ -219,11 +219,17 @@ int main(int argc, char** argv) try {
     in.close();
     fs::remove(path+".t1marks");
     if (argc == 3) {
-        int count = 0;
+        int count=0,timed=0,adjusted=0;
         for (const auto& f : fs::directory_iterator(argv[2])) {
             if (f.path().extension() != ".guide") continue;
             std::ifstream data(f.path(),std::ios::binary);
             CHECK(guide.load(data));
+            if (guide.setupMs!=UINT32_MAX) {
+                CHECK(guide.grab!=UINT32_MAX && guide.setupMs>0 && guide.setupMs<=guide.grab);
+                CHECK(guide.setupRemaining(0)==guide.setupMs && guide.setupRemaining(guide.grab)==0);
+                ++timed;
+                if (guide.setupMs<guide.grab) ++adjusted;
+            }
             Progress progress;
             for (auto& p : guide.poses) {
                 CHECK((guide.position(p.ms)-p.point).length() < 0.001f);
@@ -235,7 +241,8 @@ int main(int argc, char** argv) try {
             CHECK(progress.done);
             ++count;
         }
-        std::cout << "Followed " << count << " guides to completion\n";
+        std::cout << "Followed " << count << " guides to completion, " << timed
+                  << " with setup times, " << adjusted << " with initial waits excluded\n";
         CHECK(count > 0);
     }
     std::cout << "Marker, guide and incompatible host tests passed\n";

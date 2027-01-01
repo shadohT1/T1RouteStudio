@@ -65,7 +65,7 @@ struct Browser {
     std::vector<size_t> filtered,spawnRows;
     bool dirty=true, followCurrent{}, playlistKnown{};
     std::shared_ptr<const Guide> preview;
-    Time initialWait{};
+    std::vector<size_t> timingRequests;
     Point lo{},hi{};
     ImVec2 previewSize{},previewOrigin{};
     std::vector<MapStroke> mapStrokes;
@@ -229,6 +229,8 @@ void hud(const View& v) {
         else if (!started) sprintf_s(text,"Start   %.0f m%s",(target-v.position).length(),hint);
         else if (style.eta && v.velocity.length()>1)
             sprintf_s(text,"ETA at current speed   %.1f s%s",(g.meters.back()-traveled)/v.velocity.length(),hint);
+        else if (t<g.grab && g.setupMs!=UINT32_MAX)
+            sprintf_s(text,"Setup   %.1f s to grab%s",g.setupRemaining(t)/1000.,hint);
         else sprintf_s(text,"%s   %.1f s recorded%s",t<g.grab?"Route":"Carry",(finish-std::min(t,finish))/1000.,hint);
         label({18,y},done?gold:white,text);
     }
@@ -381,10 +383,9 @@ void action(const char* name,unsigned id=0) {
     reinterpret_cast<Execute>(0x403680)(*reinterpret_cast<void**>(0x6e284c),3,"schedule",script,"0");
 }
 
-void loadPreview(const Route& r) {
+void loadPreview(Route& r) {
     if (ui.loaded==r.id) return;
     ui.preview.reset();
-    ui.initialWait=0;
     ui.previewSize={};
     ui.mapStrokes.clear();
     if (follow.g && follow.route.id==r.id && ui.followCurrent) ui.preview=follow.g;
@@ -394,12 +395,11 @@ void loadPreview(const Route& r) {
     }
     if (ui.preview) {
         ui.lo=ui.hi=ui.preview->poses.front().point;
-        // Keep demo timestamps intact. Explain a long stationary lead-in
-        // only where consecutive samples confirm the same starting point.
-        for (const auto& pose:ui.preview->poses) {
-            Point delta=pose.point-ui.lo;
-            if (pose.discontinuity || delta.dot(delta)>0 || pose.ms>ui.preview->grab) break;
-            ui.initialWait=pose.ms-ui.preview->poses.front().ms;
+        if (r.file.empty() && !r.headerChecked) {
+            r.start=ui.preview->poses.front().point;
+            r.grabMs=ui.preview->grab;
+            r.setupMs=ui.preview->setupMs;
+            r.headerChecked=true;
         }
         const size_t last=ui.preview->finishIndex();
         for (size_t i=1;i<=last;++i) {
@@ -565,12 +565,12 @@ void detail(Route& r,const View& v) {
     if (personal && !v.replay && !r.partial) rows+=r.format=="moves"?2:1;
     preview(std::max(65.f,GetContentRegionAvail().y-h*rows-GetTextLineHeightWithSpacing()*2-10));
     TextColored(tint(style.normal),"Start");
-    if (valid && ui.preview->grab!=UINT32_MAX) {
-        SameLine(); TextColored(tint(style.carry),"Grab %.1fs",ui.preview->grab/1000.);
+    if (valid && ui.preview->setupMs!=UINT32_MAX) {
+        SameLine(); TextColored(tint(style.carry),"Setup %.3fs",ui.preview->setupMs/1000.);
     }
     SameLine(); TextColored(tint(style.finish),"End");
-    if (valid && ui.initialWait>=1000) {
-        SameLine(); TextDisabled("Wait at start %.1fs",ui.initialWait/1000.);
+    if (valid && ui.preview->setupMs!=UINT32_MAX && ui.preview->grab-ui.preview->setupMs>=1000) {
+        SameLine(); TextDisabled("Wait excluded %.1fs",(ui.preview->grab-ui.preview->setupMs)/1000.);
     }
     if (personal) TextDisabled("%s   /   %u points%s",r.format=="legacy"?"MyRoutes .cs":r.format=="text"?"Legacy .txt":"Native moves",
         valid?unsigned(ui.preview->poses.size()):0,r.partial?"   Interrupted":"");
@@ -671,7 +671,7 @@ void selectSpawn(const View& v,int direction) {
     ui.selected=r->id;
     ui.dirty=ui.reveal=true;
     char timing[48]{};
-    if (r->setupMs!=UINT32_MAX) sprintf_s(timing,"   Grab %.3f s",r->setupMs/1000.);
+    if (r->setupMs!=UINT32_MAX) sprintf_s(timing,"   Setup %.3f s",r->setupMs/1000.);
     notice((r->file.empty()?"Spawn route #"+std::to_string(r->id):"Spawn route "+r->credit)+timing);
 }
 
@@ -729,8 +729,9 @@ const char* rowState(const Route& r,const View& v) {
 }
 std::string rowTiming(const Route& r) {
     char time[48];
-    Time grab=ui.loaded==r.id && ui.preview?ui.preview->grab:r.setupMs;
-    if (grab!=UINT32_MAX) sprintf_s(time,"Grab %.3fs",grab/1000.);
+    Time setup=ui.loaded==r.id && ui.preview?ui.preview->setupMs:r.setupMs;
+    if (setup!=UINT32_MAX) sprintf_s(time,"Setup %.3fs",setup/1000.);
+    else if (r.file.empty() && !r.headerChecked) return "Loading";
     else sprintf_s(time,"Total %.1fs",r.duration/1000.);
     return time;
 }
@@ -794,6 +795,7 @@ void browser(const View& v) {
                 }
                 if (selected && ui.reveal) {SetScrollHereY(.5f);ui.reveal=false;}
                 if (IsItemVisible()) {
+                    if (r.file.empty() && !r.headerChecked) ui.timingRequests.push_back(ui.filtered[i]);
                     auto* draw=GetWindowDrawList();
                     std::string title=r.title.empty()?(r.file.empty()?"#"+std::to_string(r.id)+"  "+r.map:r.credit):r.title;
                     title+="  "+std::string(sideName(r.team));
@@ -970,7 +972,11 @@ void menu() {
 }
 void __fastcall frame(void* self,void*) {
     try {
+        ui.timingRequests.clear();
         menu();
+        // Only newly visible rows need a prefix read. Keep file I/O outside
+        // the ImGui frame and cache the result until the next refresh.
+        for (auto i:ui.timingRequests) cacheRouteTiming(ui.rows[i]);
         if (ui.pending!=Operation::None) perform(currentView());
     } catch (...) {
         ui.open=false;
@@ -1128,11 +1134,12 @@ void addRow(Route row) {
 const char* status() {
     static char result[384];
     auto v=currentView();
-    sprintf_s(result,"open=%d rows=%u selected=%u poses=%u vertices=%d guide=%u lines=%d inView=%d map=%.32s team=%d shown=%d follow=%u path=%d moves=%u target=%d,%d trim=%u dots=%u auto=%d",
+    sprintf_s(result,"open=%d rows=%u selected=%u poses=%u vertices=%d guide=%u lines=%d inView=%d map=%.32s team=%d shown=%d follow=%u path=%d moves=%u target=%d,%d trim=%u dots=%u auto=%d setupMs=%u",
         int(ui.open),unsigned(ui.playlist.size()),ui.selected,unsigned(
             !ui.open && follow.g ? follow.g->poses.size() : !ui.open && v.guide ? v.guide->poses.size() :
             ui.preview && ui.loaded==ui.selected?ui.preview->poses.size():0),
-        ui.vertices,v.active,ui.lines,ui.inView,ui.mission.c_str(),ui.team,ui.visible,follow.route.id,ui.pathVertices,v.moves,ui.targetX,ui.targetY,ui.trim,ui.dots,int(ui.automatic));
+        ui.vertices,v.active,ui.lines,ui.inView,ui.mission.c_str(),ui.team,ui.visible,follow.route.id,ui.pathVertices,v.moves,ui.targetX,ui.targetY,ui.trim,ui.dots,int(ui.automatic),
+        follow.g?follow.g->setupMs:UINT32_MAX);
     return result;
 }
 } // namespace router

@@ -328,6 +328,24 @@ bool onSide(const Route& row,const std::string& key,int team) {
         (row.key.empty()?missionKey(row.map)==key:row.key==key);
 }
 
+void cacheRouteTiming(Route& row) {
+    if (row.headerChecked || row.start || !row.file.empty()) return;
+    row.headerChecked=true; // Retry a missing guide only on library refresh.
+    std::ifstream in(demoPath(row.id,"guide"),std::ios::binary);
+    uint32_t h[5]; Pose first{};
+    if (!Guide::readHeader(in,h) || (row.duration && h[1]!=row.duration) ||
+        !in.read(reinterpret_cast<char*>(&first),sizeof first) || first.ms>h[1] ||
+        !std::isfinite(first.point.length())) return;
+    row.start=first.point;
+    row.grabMs=h[2];
+    uint32_t remaining=h[3]-1;
+    row.setupMs=measureSetup(row.grabMs,first,[&](Pose& p) {
+        if (!remaining) return false;
+        --remaining;
+        return in.read(reinterpret_cast<char*>(&p),sizeof p) && p.ms<=h[1];
+    });
+}
+
 std::vector<size_t> spawnOrder(std::vector<Route>& rows,const std::string& key,int team,Point position) {
     std::vector<size_t> order;
     float closest=std::numeric_limits<float>::max();
@@ -336,18 +354,8 @@ std::vector<size_t> spawnOrder(std::vector<Route>& rows,const std::string& key,i
         auto& row=rows[i];
         row.atCurrentSpawn=false;
         if (!row.spawnStart || row.partial || !onSide(row,key,team)) continue;
-        if (!row.start) {
-            if (!row.file.empty()) continue; // Personal metadata includes its first observation.
-            std::ifstream in(demoPath(row.id,"guide"),std::ios::binary);
-            uint32_t h[5]; Pose first{};
-            if (!Guide::readHeader(in,h) || (row.duration && h[1]!=row.duration) ||
-                !in.read(reinterpret_cast<char*>(&first),sizeof first) || first.ms>h[1] ||
-                !std::isfinite(first.point.length())) continue;
-            row.start=first.point;
-            // T1G1 stores the grab relative to the route start, excluding the
-            // clip's lead-in. Unmarked personal recordings have no grab clock.
-            row.setupMs=h[2];
-        }
+        cacheRouteTiming(row);
+        if (!row.start) continue;
         // DX has distinct starts 8.7 m apart. Allow for the difference in
         // stock/LT drop heights, then group observations of the closest start.
         Point delta=*row.start-position;
@@ -382,7 +390,8 @@ const Route* spawnRoute(const std::vector<Route>& rows,const std::vector<size_t>
         size_t index=(origin+(direction<0?count-step:step))%count;
         auto* row=&rows[order[index]];
         if (readRoute(*row,guide) && (guide.poses.front().point-*row->start).length()<.001f &&
-            guide.grab==row->setupMs && (guide.grab==UINT32_MAX || guide.grab<=guide.finishTime()))
+            guide.grab==row->grabMs && guide.setupMs==row->setupMs &&
+            (guide.grab==UINT32_MAX || guide.grab<=guide.finishTime()))
             return row;
     }
     guide={};

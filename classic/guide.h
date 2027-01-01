@@ -17,8 +17,35 @@ struct Pose { Time ms; Point point; uint32_t discontinuity; };
 struct Change { Time ms; uint32_t buttons; };
 static_assert(sizeof(Pose)==20 && sizeof(Change)==8);
 
+// Use the same departure estimate for the prefix read and full playback.
+// The last sample before clear motion starts the first moving segment.
+// Small position corrections and settling onto the ground occur even in
+// recordings with a long wait. Later stops remain part of the setup.
+template<class Next>
+Time measureSetup(Time grab,const Pose& first,Next next) {
+    if (grab==UINT32_MAX || grab<=first.ms) return UINT32_MAX;
+    constexpr float drift=.15f;
+    Time previous=first.ms;
+    float low=first.point.z;
+    Pose p{};
+    while (next(p)) {
+        if (p.discontinuity || p.ms<previous || !std::isfinite(p.point.dot(p.point))) break;
+        Point delta=p.point-first.point;
+        if (delta.x*delta.x+delta.y*delta.y>drift*drift ||
+            p.point.z-low>drift || delta.z < -1.f) {
+            if (p.ms==previous) break;
+            return grab-previous;
+        }
+        if (p.ms>=grab) break;
+        low=std::min(low,p.point.z);
+        previous=p.ms;
+    }
+    return UINT32_MAX; // No observed approach. Never rank this as zero seconds.
+}
+
 struct Guide {
     Time duration{}, grab{};
+    Time setupMs{UINT32_MAX};
     std::vector<Pose> poses;
     std::vector<Change> changes;
     std::vector<Time> boosts;
@@ -32,9 +59,18 @@ struct Guide {
     Time finishTime() const {
         return !poses.empty() && poses.back().discontinuity ? poses[finishIndex()].ms : duration;
     }
+    Time setupRemaining(Time t) const {
+        return setupMs==UINT32_MAX?UINT32_MAX:t>=grab?0:std::min(setupMs,grab-t);
+    }
 
     // Anchor distances to the recording, independent of the current camera.
     void indexPath() {
+        size_t cursor=1;
+        setupMs=poses.empty()?UINT32_MAX:measureSetup(grab,poses.front(),[&](Pose& p) {
+            if (cursor==poses.size()) return false;
+            p=poses[cursor++];
+            return true;
+        });
         meters.assign(poses.size(),0);
         lastPlayable=0;
         for (size_t i=1;i<poses.size();++i) {
