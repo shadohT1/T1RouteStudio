@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <StudioRoot Condition="'$(StudioRoot)'==''">$(MSBuildThisFileDirectory)..\..\T1DemoStuff</StudioRoot>
+  </PropertyGroup>
+  <!-- Use the same decoder and stateful clip writer as the local Studio. -->
+  <Target Name="CheckStudioRoot" BeforeTargets="PrepareForBuild" Condition="!Exists('$(StudioRoot)\DemoIndex.cs')">
+    <Error Text="Pass -p:StudioRoot=... pointing to T1DemoStuff with DemoIndex.cs and Wire sources." />
+  </Target>
+  <ItemGroup>
+    <Compile Include="$(StudioRoot)\Wire\*.cs;$(StudioRoot)\DemoIndex.cs;$(StudioRoot)\DemoInfo.cs;$(StudioRoot)\ModDeathMessages.cs"/>
+    <None Include="$(StudioRoot)\LICENSE;$(StudioRoot)\THIRD-PARTY.md" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

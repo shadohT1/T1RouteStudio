@@ -1,0 +1,134 @@
+# Only under coord.ps1 run -Kind game with owner approval. No default desktop fallback.
+param([switch]$Original, [switch]$Live, [switch]$Binds, [switch]$DX,
+      [string]$Source = $env:T1ROUTER_TEST_CLIENT)
+$ErrorActionPreference = 'Stop'
+if (!$Source -or !(Test-Path -LiteralPath (Join-Path $Source 'Tribes.exe') -PathType Leaf)) {
+    throw 'Specify the approved classic client directory with -Source.'
+}
+$root = Join-Path (Get-Location) 'build\smoke'
+if ($Binds -or $DX) {
+    $root = Join-Path (Get-Location) 'build\keys'
+}
+if (!(Test-Path -LiteralPath $root)) {
+    foreach ($dir in 'base','config\Server','lt\missions','plugins','recordings\T1Router','temp') {
+        New-Item -ItemType Directory -Path (Join-Path $root $dir) | Out-Null
+    }
+    $loader = if ($Binds -or $DX) { 'ScriptGL.dll' } else { 'rasadhlp.dll' }
+    foreach ($file in 'Tribes.exe',$loader,'console.cs','config\defaultClientPrefs.cs',
+        'config\defaultConfig.cs','config\Server\serverDefaults.cs') {
+        Copy-Item -LiteralPath (Join-Path $source $file) -Destination (Join-Path $root $file)
+    }
+    foreach ($folder in 'config\Core','base\scripts','base\gui','base\huds') {
+        Copy-Item -LiteralPath (Join-Path $source $folder) -Destination (Join-Path $root $folder) -Recurse
+    }
+    foreach ($vol in 'fonts','scripts','gui','edit','editor','Interface','Shell','ShellCommon','Entities',
+        'lushWorld','lushTerrain','lushDML','savanaDML','human1DML','sound','ted') {
+        Copy-Item -LiteralPath "$source\base\$vol.zip" -Destination "$root\base"
+    }
+    Copy-Item -Path "$source\lt\missions\StonehengeLT.*" -Destination "$root\lt\missions"
+}
+if (!(Test-Path -LiteralPath "$root\base\voices")) {
+    New-Item -ItemType Directory -Path "$root\base\voices" | Out-Null
+    Copy-Item -Path "$source\base\voices\*.zip" -Destination "$root\base\voices"
+    Copy-Item -Path "$source\lt\*.zip" -Destination "$root\lt"
+}
+# The classic Bullet datablock loads this loose texture, absent from Entities.zip.
+if (!(Test-Path -LiteralPath "$root\base\Entities")) {
+    New-Item -ItemType Directory -Path "$root\base\Entities" | Out-Null
+}
+Copy-Item -LiteralPath "$source\base\Entities\tracer.png" -Destination "$root\base\Entities"
+$before = @(Get-Content "$root\console.log" -ErrorAction SilentlyContinue).Count
+Copy-Item -LiteralPath 'out\T1Router\config\T1Routes.cs' -Destination "$root\config"
+if ($Binds -or $DX) {
+    New-Item -ItemType Directory -Path "$root\config\Modules" -Force | Out-Null
+    Copy-Item -LiteralPath 'tests\clip.cs' -Destination "$root\config\smoke.cs"
+    Copy-Item -LiteralPath 'out\T1Router\config\Modules\T1Router.acs.cs',"$source\config\Modules\TerrainPicker.acs.cs","$source\config\Modules\SkyPicker.acs.cs" -Destination "$root\config\Modules"
+    Copy-Item -LiteralPath 'build\Release\router_key_test.dll' -Destination "$root\plugins"
+    Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0001.guide' -Destination "$root\recordings\T1Router"
+    if ($DX) {
+        New-Item -ItemType Directory -Path "$root\base\missions","$root\MyRoutes" -Force | Out-Null
+        $dxCount = 24 + @(Get-ChildItem -LiteralPath "$root\MyRoutes" -Recurse -Filter '*_DS_*.t1route').Count
+        Copy-Item -Path "$source\base\missions\DangerousCrossing.*" -Destination "$root\base\missions"
+        Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0010.guide' -Destination "$root\recordings\T1Router"
+        Copy-Item -Path 'out\T1Router\recordings\T1Router\route001[34].guide' -Destination "$root\recordings\T1Router"
+        Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0088.guide' -Destination "$root\recordings\T1Router"
+        Copy-Item -LiteralPath 'tests\live.cs' -Destination "$root\config\smoke.cs"
+    }
+} elseif ($Live) {
+    Copy-Item -LiteralPath 'tests\live.cs' -Destination "$root\config\smoke.cs"
+    Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0001.guide','out\T1Router\recordings\T1Router\route0010.guide' -Destination "$root\recordings\T1Router"
+} else {
+    Copy-Item -LiteralPath 'tests\smoke.cs' -Destination "$root\config"
+}
+Copy-Item -LiteralPath 'build\Release\T1Router.dll' -Destination "$root\plugins"
+Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0077.guide' -Destination "$root\recordings\T1Router"
+if ($DX) { Copy-Item -LiteralPath 'tests\dx.cs' -Destination "$root\config\autoexec.cs" }
+elseif ($Binds) { Copy-Item -LiteralPath 'tests\keys.cs' -Destination "$root\config\autoexec.cs" }
+elseif ($Original) { Copy-Item -LiteralPath 'tests\original.cs' -Destination "$root\config\autoexec.cs" }
+else { Copy-Item -LiteralPath 'tests\clip.cs' -Destination "$root\config\autoexec.cs" }
+$rec = if ($Original) { "$source\Recordings\SH_Route.rec" } else { 'out\T1Router\recordings\T1Router\route0077.rec' }
+Copy-Item -LiteralPath $rec -Destination "$root\recordings\T1Router\route0077.rec"
+$runner = (Resolve-Path 'build\Release\isolated_smoke.exe').Path
+$p = Start-Process -FilePath $runner -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput "$root\runner.log"
+Get-Content "$root\runner.log"
+$log = Get-Content "$root\console.log" | Select-Object -Skip $before
+if ($DX) {
+    $log | Select-String 'ROUTER_TEST|syntax error|Unknown command|T1Router|Route saved|Route started|Failed|could not' | Select-Object -Last 26
+    if ($p.ExitCode -ne 0 -or ($log -match 'Throw item:') -or
+        !($log -match 'ROUTER_TEST automatic=open=0 rows=93 .*team=1 .*follow=0 .*auto=0') -or
+        !($log -match 'ROUTER_TEST enabled=open=1 .*follow=10 .*auto=1') -or
+        !($log -match "ROUTER_TEST dx=open=1 .*selected=10 .*map=DangerousCrossing team=1 shown=$dxCount ") -or
+        !($log -match 'ROUTER_TEST clicked=open=0 .*lines=1256 inView=[1-9].*follow=10 path=[1-9]') -or
+        !($log -match 'ROUTER_TEST manual=open=1 .*follow=10 .*auto=0') -or
+        !($log -match 'ROUTER_TEST capture=.*moves=[1-9]') -or
+        !($log -match 'ROUTER_TEST trimmed=.*follow=10 .*trim=[1-9]\d{3,} dots=[0-3]') -or
+        !($log -match 'ROUTER_TEST clear=.*follow=0 path=0') -or
+        !($log -match "ROUTER_TEST reload=.*shown=$($dxCount+1) ") -or
+        !($log -match 'ROUTER_TEST switched=.*team=0 shown=16 follow=14 ') -or
+        !($log -match 'ROUTER_TEST respawn=open=0 .*team=0 .*follow=88 ') -or
+        !($log -match 'ROUTER_TEST wrongSide=.*selected=13 .*team=0 shown=16 ') -or
+        !($log -match 'ROUTER_TEST disabled=open=1 .*follow=0 .*auto=0') -or
+        !(Select-String -LiteralPath "$root\plugins\T1Router.ini" -Pattern '^AutoSpawn=0$' -Quiet) -or
+        !($log -match 'ROUTER_TEST changed=.*shown=21 follow=0 ')) {exit 1}
+    $env:T1ROUTER_MYROUTES="$root\MyRoutes"
+    & .\build\Release\router_check.exe build\Release\T1Router.dll --personal
+    exit $LASTEXITCODE
+}
+if ($Binds) {
+    $log | Select-String 'ROUTER_KEY|syntax error|Unknown command|T1Router|xLoader' | Select-Object -Last 28
+    if ($log -match 'ROUTER_KEY restarted') {
+        if (!($log -match 'Executing T1RouterKey.cs\.')) {exit 1}
+    } elseif (!($log -match 'ROUTER_KEY default=open=1 rows=93 .*vertices=[1-9]') -or
+        !($log -match 'ROUTER_KEY closed=open=0') -or !($log -match 'ROUTER_KEY saved=True') -or
+        !($log -match 'ROUTER_KEY option=Route menu OptionsGui::actionMap T1RouteMenu.sae')) {exit 1}
+    if ($p.ExitCode -ne 0 -or !($log -match 'ROUTER_KEY retired=open=0') -or
+        !($log -match 'ROUTER_KEY custom=open=1 rows=93 .*vertices=[1-9]') -or
+        !($log -match 'ROUTER_KEY end=open=0')) {exit 1}
+    exit 0
+}
+$log | Select-String -Pattern 'ROUTER_TEST|T1RouterPlugin|Unknown command|Hate|Flushing|cannot load|You took|You captured' | Select-Object -Last 24
+if ($Live) {
+    if ($p.ExitCode -ne 0 -or !($log -match 'ROUTER_TEST complete') -or
+        !($log -match 'ROUTER_TEST browser=open=1 rows=93 selected=77 poses=[1-9]\d* vertices=[1-9]') -or
+        !($log -match 'ROUTER_TEST rejected=$') -or
+        !($log -match 'ROUTER_TEST away=.*Go to start.*Ahead 20.*Right 0') -or
+        !($log -match 'ROUTER_TEST turned=.*Ahead 0.*Right 20') -or
+        !($log -match 'ROUTER_TEST start=.*Approach') -or
+        !($log -match 'ROUTER_TEST world=.*guide=77 lines=[1-9]\d* inView=[1-9]') -or
+        !($log -match 'ROUTER_TEST path=.*guide=77 lines=[1-9]') -or
+        !($log -match 'ROUTER_TEST stopped=.*guide=0 lines=0') -or
+        @($log -match 'Practice unchanged. Check the map and side').Count -ne 2) { exit 1 }
+    $name = ($log -match 'ROUTER_TEST demo=' | Select-Object -Last 1) -replace '^.*demo=', ''
+    if ($name -notmatch '^router[0-9]+\.rec$') {throw 'Missing test recording'}
+    $marks = "$root\recordings\$name.t1marks"
+    if (@(Get-Content -LiteralPath $marks).Count -ne 2) { throw 'Expected exactly two marked ranges' }
+    Get-Content -LiteralPath $marks
+    & .\tools\bin\Release\net8.0\Router.exe marks $marks LocalTest "$root\$name.cuts"
+    exit $LASTEXITCODE
+}
+if (!($log -match 'ROUTER_TEST end of recording')) {exit 1}
+if (!$Original -and (!($log -match 'inputs=.*Approach') -or !($log -match 'after grab=.*Carry') -or
+    !($log -match 'ROUTER_TEST menu=open=1 rows=93 selected=77 poses=[1-9]\d* vertices=[1-9]') -or
+    !($log -match 'ROUTER_TEST carry path=open=0 .*guide=77 lines=[1-9]'))) {exit 1}
+if ($p.ExitCode -ne 0 -or !($log -match 'ROUTER_TEST done playing=(true|1) mission=StonehengeLT') -or
+    !($log -match 'ROUTER_TEST loader=True marker=Spawn in a live game')) { exit 1 }
