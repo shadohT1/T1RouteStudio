@@ -170,26 +170,43 @@ function routerBE() {
 }
 function routerKillDX() {
    echo("ROUTER_TEST hurt=" @ T1RStatus());
+   routerKillPlayer();
+   schedule("routerRespawn();",0.6);
+}
+function routerKillPlayer() {
    focusServer();
    %cl = Client::getFirst();
    Player::kill(%cl);
    Client::setControlObject(%cl,Client::getObserverCamera(%cl));
    focusClient();
-   schedule("routerRespawn();",0.6);
 }
 function routerRespawn() {
    echo("ROUTER_TEST dead=" @ T1RStatus());
    echo("ROUTER_TEST partial=" @ T1RFinish());
    echo("ROUTER_TEST deadStart=" @ T1RBegin());
+   // DX #89 is faster than #90, but belongs to a different spawn 8.7 m away.
+   routerPlaceBE("349.875 70.0822 104.892");
+   schedule("routerNeighbor();",0.7);
+}
+function routerPlaceBE(%position) {
    focusServer();
    %cl = Client::getFirst();
    %cl.observerMode = "";
    Game::playerSpawn(%cl, true);
    %p = Client::getOwnedObject(%cl);
    Client::setControlObject(%cl,%p);
-   // Spawn at a different BE start, so keeping #14 cannot pass this check.
-   GameBase::setPosition(%p, "424.7 131.4 145.8");
+   GameBase::setPosition(%p, %position);
    focusClient();
+}
+function routerNeighbor() {
+   echo("ROUTER_TEST neighbor=" @ T1RStatus());
+   RouterTestPress($routerNext);
+   echo("ROUTER_TEST only=" @ T1RStatus());
+   routerKillPlayer();
+   schedule("routerShared();",0.6);
+}
+function routerShared() {
+   routerPlaceBE("424.7 131.4 145.8");
    schedule("routerRespawned();",0.7);
 }
 function routerRespawned() {

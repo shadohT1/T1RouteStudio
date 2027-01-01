@@ -10,7 +10,12 @@ std::string safeName(std::string name);
 fs::path libraryRoot();
 bool readRoute(const Route& row,Guide& g);
 bool onSide(const Route& row,const std::string& key,int team);
-const Route* spawnRoute(std::vector<Route>& rows,const std::string& key,int team,Point position,Guide& guide,
+// Stock and LT can place the same drop point at different heights.
+inline bool nearSpawn(Point delta) {
+    return delta.x*delta.x+delta.y*delta.y<=9.f && std::abs(delta.z)<=3.f;
+}
+std::vector<size_t> spawnOrder(std::vector<Route>& rows,const std::string& key,int team,Point position);
+const Route* spawnRoute(const std::vector<Route>& rows,const std::vector<size_t>& order,Guide& guide,
                         unsigned current=0,int direction=1);
 void scanLibrary(std::vector<Route>& list,const std::vector<Route>* playlist=nullptr,
                  const std::vector<Route>* prior=nullptr);

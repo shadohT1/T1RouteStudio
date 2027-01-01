@@ -119,7 +119,11 @@ Use **Settings** to change the colors, line width, marker size and interface sca
 
 **AUTO-LOAD AT SPAWN is OFF by default.** Select this button in the library or in **Settings** to change it. The plugin saves the setting in `plugins\T1Router.ini`.
 
-The plugin checks your team's routes that start within 10 m of your spawn point. It selects the shortest time from the route start to the flag grab. A capture and the time to finish have no effect on the order. Routes without a recorded grab time come last. For equal times, the nearest start comes first.
+The plugin selects the fastest route for **your spawn**. It measures the time from the recorded start to the flag grab. This time includes any wait at the start. A capture and the total time have no effect on the order. Routes without a recorded grab time come last. For equal times, the nearest start comes first.
+
+The library lists the routes for your spawn first. **Following** identifies the active route. **Preview** identifies a selection that is not active. **Grab** is the time to the flag. **Total** is the duration of the full run. The details show a wait of one second or more if the recording starts with stationary samples.
+
+The plugin compares the recorded start positions with your spawn point. It looks up to 3 m horizontally and 3 m vertically to allow for differences between maps and their LT versions. It groups starts within 1 m horizontally and 3 m vertically of the nearest match. If no start matches, you can still select a route from the team list.
 
 With the library closed, press **period** for the next route or **comma** for the previous route. Both keys work with automatic loading off. If no route is active, either key selects the fastest route. The list repeats at each end. It uses the same spawn point until you respawn, even if you move away.
 

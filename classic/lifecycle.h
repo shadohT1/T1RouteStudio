@@ -83,8 +83,7 @@ struct PlayerLife {
         return true;
     }
     bool atStart(Point pos,Point velocity) const {
-        auto d=pos-origin;
-        return player && !absent && d.dot(d)<=100.f &&
+        return player && !absent && nearSpawn(pos-origin) &&
                velocity.x*velocity.x+velocity.y*velocity.y<=4.f;
     }
 };

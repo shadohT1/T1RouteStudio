@@ -55,16 +55,17 @@ enum class Operation { None, Follow, Rename, Trash, Export, Eligibility, AssignB
 struct Browser {
     bool open{}, reveal{}, rescan{}, settings{}, changed{};
     bool automatic{}, configured{},detailOnly{},seenFocus{};
-    uint32_t lastLife{},pinned{};
+    uint32_t lastLife{},pinned{},rankedLife{};
     int team{-1}, result{}, side{};
     std::string mission, key, message;
     DWORD messageUntil{};
     char rename[80]{};
     unsigned selected{}, loaded{};
     std::vector<Route> playlist,rows;
-    std::vector<size_t> filtered;
+    std::vector<size_t> filtered,spawnRows;
     bool dirty=true, followCurrent{}, playlistKnown{};
     std::shared_ptr<const Guide> preview;
+    Time initialWait{};
     Point lo{},hi{};
     ImVec2 previewSize{},previewOrigin{};
     std::vector<MapStroke> mapStrokes;
@@ -295,20 +296,28 @@ void filterRows(bool connected) {
     auto query=lower(ui.search);
     if (!query.empty() && query.front()=='#') query.erase(0,1);
     if (!connected || !ui.key.empty()) {
-        for (size_t i=0;i<ui.rows.size();++i) {
+        auto includeRow=[&](size_t i) {
             const auto& r=ui.rows[i];
-            if (!ui.key.empty() && r.key!=ui.key) continue;
-            if ((ui.team==0 || ui.team==1) ? r.team!=ui.team : ui.side && r.team!=ui.side-1) continue;
-            if (ui.result && results[ui.result]!=r.outcome) continue;
-            if (!query.empty() && r.searchText.find(query)==std::string::npos) continue;
+            if (!ui.key.empty() && r.key!=ui.key) return;
+            if ((ui.team==0 || ui.team==1) ? r.team!=ui.team : ui.side && r.team!=ui.side-1) return;
+            if (ui.result && results[ui.result]!=r.outcome) return;
+            if (!query.empty() && r.searchText.find(query)==std::string::npos) return;
             if (r.id==ui.selected) ui.selectedIndex=int(ui.filtered.size());
             ui.filtered.push_back(i);
-        }
+        };
+        for (auto i:ui.spawnRows) includeRow(i);
+        for (size_t i=0;i<ui.rows.size();++i)
+            if (!ui.rows[i].atCurrentSpawn) includeRow(i);
     }
     ui.visible=int(ui.filtered.size());
     if (ui.visible && ui.selectedIndex<0) {
-        ui.selectedIndex=0;
-        ui.selected=ui.rows[ui.filtered.front()].id;
+        // An invalid request must not highlight an unrelated preview as
+        // though it were the active route.
+        auto active=std::find_if(ui.filtered.begin(),ui.filtered.end(),[](size_t i) {
+            return ui.rows[i].id==follow.route.id;
+        });
+        ui.selectedIndex=active==ui.filtered.end()?0:int(active-ui.filtered.begin());
+        ui.selected=ui.rows[ui.filtered[ui.selectedIndex]].id;
         ui.reveal=true;
     } else if (!ui.visible) ui.selected=0;
     ui.dirty=false;
@@ -375,6 +384,7 @@ void action(const char* name,unsigned id=0) {
 void loadPreview(const Route& r) {
     if (ui.loaded==r.id) return;
     ui.preview.reset();
+    ui.initialWait=0;
     ui.previewSize={};
     ui.mapStrokes.clear();
     if (follow.g && follow.route.id==r.id && ui.followCurrent) ui.preview=follow.g;
@@ -384,6 +394,13 @@ void loadPreview(const Route& r) {
     }
     if (ui.preview) {
         ui.lo=ui.hi=ui.preview->poses.front().point;
+        // Keep demo timestamps intact. Explain a long stationary lead-in
+        // only where consecutive samples confirm the same starting point.
+        for (const auto& pose:ui.preview->poses) {
+            Point delta=pose.point-ui.lo;
+            if (pose.discontinuity || delta.dot(delta)>0 || pose.ms>ui.preview->grab) break;
+            ui.initialWait=pose.ms-ui.preview->poses.front().ms;
+        }
         const size_t last=ui.preview->finishIndex();
         for (size_t i=1;i<=last;++i) {
             Point p=ui.preview->poses[i].point;
@@ -445,6 +462,7 @@ void perform(const View& v) {
         if (!setSpawnEligible(r,!r.spawnStart)) {notice("Cannot save spawn preference.");return;}
     } else if (!setTextTeam(r,op==Operation::AssignBE?0:1)) {notice("Cannot save side.");return;}
     indexRow(r);
+    ui.rankedLife=0;
     if (follow.route.id==r.id) follow.route=r;
     ui.selected=r.id;
     ui.dirty=true;
@@ -532,7 +550,7 @@ void detail(Route& r,const View& v) {
     bool match=onSide(r,ui.key,ui.team);
     bool xt=r.format=="1.2", modern=r.format=="1.50";
     bool personal=!r.file.empty();
-    TextColored(tint(sea),"%s   %s   /   %.1fs",r.map.c_str(),sideName(r.team),r.duration/1000.);
+    TextColored(tint(sea),"%s   %s   /   Total %.1fs",r.map.c_str(),sideName(r.team),r.duration/1000.);
     if (personal || !r.title.empty()) TextWrapped("%s",personal?r.displayFile.c_str():r.title.c_str());
     if (!personal) {
         Text("Recorder   %s",r.recorder.empty()?"Unknown":r.recorder.c_str());
@@ -551,6 +569,9 @@ void detail(Route& r,const View& v) {
         SameLine(); TextColored(tint(style.carry),"Grab %.1fs",ui.preview->grab/1000.);
     }
     SameLine(); TextColored(tint(style.finish),"End");
+    if (valid && ui.initialWait>=1000) {
+        SameLine(); TextDisabled("Wait at start %.1fs",ui.initialWait/1000.);
+    }
     if (personal) TextDisabled("%s   /   %u points%s",r.format=="legacy"?"MyRoutes .cs":r.format=="text"?"Legacy .txt":"Native moves",
         valid?unsigned(ui.preview->poses.size()):0,r.partial?"   Interrupted":"");
     else TextDisabled("#%03u   /   %s",r.id,!ui.demo?"Clip missing":
@@ -599,6 +620,8 @@ void refreshRows() {
         else follow.route=*it;
     }
     ui.rows.swap(next);
+    ui.spawnRows.clear();
+    ui.rankedLife=0;
     ui.loaded=0;
     ui.followCurrent=false; // A refreshed file may differ even when the ID did not change.
     ui.dirty=true;
@@ -610,13 +633,29 @@ bool atSpawn(const View& v) {
            !ui.key.empty() && (ui.team==0 || ui.team==1);
 }
 
+// The browser, both cycle keys and auto-load share one order per life.
+void rankSpawn(const View& v) {
+    if (!atSpawn(v)) {
+        if (ui.spawnRows.empty() && !ui.rankedLife) return;
+        for (auto i:ui.spawnRows) ui.rows[i].atCurrentSpawn=false;
+        ui.spawnRows.clear();
+        ui.rankedLife=0;
+    } else {
+        if (ui.rankedLife==v.life) return;
+        ui.spawnRows=spawnOrder(ui.rows,ui.key,ui.team,v.spawnPosition);
+        ui.rankedLife=v.life;
+    }
+    ui.dirty=true;
+}
+
 // Direction zero is automatic. A key press replaces the current selection
 // only when another usable route exists at this life's original spawn.
 void selectSpawn(const View& v,int direction) {
     refreshRows();
+    rankSpawn(v);
     auto guide=std::make_shared<Guide>();
     const unsigned current=direction?(follow.g?follow.route.id:v.active):0;
-    const auto* r=spawnRoute(ui.rows,ui.key,ui.team,v.spawnPosition,*guide,current,direction);
+    const auto* r=spawnRoute(ui.rows,ui.spawnRows,*guide,current,direction);
     if (!r) {
         notice(current?"No other route at this spawn.":"No matching route at this spawn.");
         return;
@@ -664,7 +703,7 @@ void spawnToggle() {
     if (GetContentRegionAvail().x>510*scale) {
         SameLine(0,12);
         SetCursorPosY(GetCursorPosY()+(GetFrameHeight()+6-GetTextLineHeight())*.5f);
-        TextDisabled("%s",ui.automatic?"Click to stop loading routes at spawn.":"Click to load a nearby route at spawn.");
+        TextDisabled("%s",ui.automatic?"Click to stop loading routes at spawn.":"Click to load a route at your spawn.");
     }
 }
 
@@ -680,6 +719,20 @@ void statusBar(const View& v) {
     }
     if (!ui.message.empty() && int32_t(ui.messageUntil-GetTickCount())>0)
         TextWrapped("%s",ui.message.c_str());
+}
+
+const char* rowState(const Route& r,const View& v) {
+    if (follow.g && r.id==follow.route.id) return follow.progress.done?"Finished":"Following";
+    if (r.id==v.active) return "Timed";
+    if (r.id==ui.selected) return "Preview";
+    return r.atCurrentSpawn?"This spawn":"";
+}
+std::string rowTiming(const Route& r) {
+    char time[48];
+    Time grab=ui.loaded==r.id && ui.preview?ui.preview->grab:r.setupMs;
+    if (grab!=UINT32_MAX) sprintf_s(time,"Grab %.3fs",grab/1000.);
+    else sprintf_s(time,"Total %.1fs",r.duration/1000.);
+    return time;
 }
 
 void browser(const View& v) {
@@ -721,7 +774,9 @@ void browser(const View& v) {
     float height=std::max(100.f,GetContentRegionAvail().y-GetFrameHeightWithSpacing()*(compact?3:2)-GetStyle().ItemSpacing.y*2);
     if (!compact || !ui.detailOnly || !chosen) {
         if (BeginChild("Library",{compact?-1:width*.49f,height},ImGuiChildFlags_Borders)) {
-            TextDisabled("%d routes   /   %s",ui.visible,v.connected&&!v.replay?"Click a row to follow":"Select to preview");
+            if (ui.rankedLife && !ui.search[0] && !ui.result)
+                TextDisabled("This spawn  %u   /   Team  %d",unsigned(ui.spawnRows.size()),ui.visible);
+            else TextDisabled("%d routes   /   %s",ui.visible,v.connected&&!v.replay?"Click a row to follow":"Select to preview");
             if (!ui.visible) TextWrapped("No routes for this mission and filters.");
             ImGuiListClipper clip;
             clip.Begin(ui.visible);
@@ -742,10 +797,12 @@ void browser(const View& v) {
                     auto* draw=GetWindowDrawList();
                     std::string title=r.title.empty()?(r.file.empty()?"#"+std::to_string(r.id)+"  "+r.map:r.credit):r.title;
                     title+="  "+std::string(sideName(r.team));
+                    const char* state=rowState(r,v);
+                    if (*state) title=std::string(state)+"  "+title;
                     draw->AddText({p.x+4,p.y+2},selected?sea:white,title.c_str());
-                    std::string sub=r.outcome+"   /   "+std::to_string(r.duration/1000)+"s";
-                    if (r.file.empty() && !r.recorder.empty()) sub+="   /   POV "+r.recorder;
-                    if (!r.file.empty()) sub+="   /   "+r.format;
+                    std::string sub=rowTiming(r)+"  /  "+r.outcome;
+                    if (r.file.empty() && !r.recorder.empty()) sub+="  /  POV "+r.recorder;
+                    if (!r.file.empty()) sub+="  /  "+r.format;
                     draw->AddText({p.x+4,p.y+GetTextLineHeight()+5*s},selected?white:slate,sub.c_str());
                 }
                 PopID();
@@ -879,6 +936,7 @@ void menu() {
         (ui.message.empty() || int32_t(ui.messageUntil-GetTickCount())<=0)) return;
     if (ui.open) {
         refreshRows();
+        rankSpawn(v);
         if (ui.dirty) filterRows(v.connected);
         if (!ui.settings && ui.selectedIndex>=0) loadPreview(ui.rows[ui.filtered[ui.selectedIndex]]);
     }
@@ -1038,7 +1096,7 @@ void setMission(const char* name,int team) {
         ui.key=missionKey(name);
         ui.editId=ui.selected=ui.loaded=ui.side=ui.result=0;
         ui.search[0]=0; ui.reveal=true;
-        ui.lastLife=ui.pinned=0;
+        ui.lastLife=ui.pinned=ui.rankedLife=0;
         ui.dirty=true;
     }
     ui.team=team;

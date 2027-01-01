@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cstdio>
 #include <iomanip>
+#include <limits>
 #include <unordered_map>
 
 namespace router {
@@ -327,11 +328,13 @@ bool onSide(const Route& row,const std::string& key,int team) {
         (row.key.empty()?missionKey(row.map)==key:row.key==key);
 }
 
-const Route* spawnRoute(std::vector<Route>& rows,const std::string& key,int team,Point position,Guide& guide,
-                        unsigned current,int direction) {
-    struct Candidate { const Route* row; float distance; };
-    std::vector<Candidate> candidates;
-    for (auto& row:rows) {
+std::vector<size_t> spawnOrder(std::vector<Route>& rows,const std::string& key,int team,Point position) {
+    std::vector<size_t> order;
+    float closest=std::numeric_limits<float>::max();
+    Point anchor{};
+    for (size_t i=0;i<rows.size();++i) {
+        auto& row=rows[i];
+        row.atCurrentSpawn=false;
         if (!row.spawnStart || row.partial || !onSide(row,key,team)) continue;
         if (!row.start) {
             if (!row.file.empty()) continue; // Personal metadata includes its first observation.
@@ -345,21 +348,39 @@ const Route* spawnRoute(std::vector<Route>& rows,const std::string& key,int team
             // clip's lead-in. Unmarked personal recordings have no grab clock.
             row.setupMs=h[2];
         }
-        float d=(*row.start-position).length();
-        if (d<=10.f) candidates.push_back({&row,d});
+        // DX has distinct starts 8.7 m apart. Allow for the difference in
+        // stock/LT drop heights, then group observations of the closest start.
+        Point delta=*row.start-position;
+        if (!nearSpawn(delta)) continue;
+        float d=delta.dot(delta);
+        if (d<closest) { closest=d; anchor=*row.start; }
+        order.push_back(i);
     }
-    std::sort(candidates.begin(),candidates.end(),[](const Candidate& a,const Candidate& b) {
-        if (a.row->setupMs!=b.row->setupMs) return a.row->setupMs<b.row->setupMs;
-        if (a.distance!=b.distance) return a.distance<b.distance;
-        return a.row->id<b.row->id;
+    order.erase(std::remove_if(order.begin(),order.end(),[&](size_t i) {
+        Point offset=*rows[i].start-anchor;
+        return offset.x*offset.x+offset.y*offset.y>1.f || std::abs(offset.z)>3.f;
+    }),order.end());
+    for (auto i:order) rows[i].atCurrentSpawn=true;
+    std::sort(order.begin(),order.end(),[&](size_t i,size_t j) {
+        const auto& a=rows[i];
+        const auto& b=rows[j];
+        if (a.setupMs!=b.setupMs) return a.setupMs<b.setupMs;
+        Point da=*a.start-position,db=*b.start-position;
+        if (da.dot(da)!=db.dot(db)) return da.dot(da)<db.dot(db);
+        return a.id<b.id;
     });
+    return order;
+}
+
+const Route* spawnRoute(const std::vector<Route>& rows,const std::vector<size_t>& order,Guide& guide,
+                        unsigned current,int direction) {
     // Start with the fastest route when there is no active route here.
-    auto active=std::find_if(candidates.begin(),candidates.end(),[&](const Candidate& c){return c.row->id==current;});
-    const size_t count=candidates.size();
-    const size_t origin=active==candidates.end()?0:size_t(active-candidates.begin());
-    for (size_t step=active==candidates.end()?0:1;step<count;++step) {
+    auto active=std::find_if(order.begin(),order.end(),[&](size_t i){return rows[i].id==current;});
+    const size_t count=order.size();
+    const size_t origin=active==order.end()?0:size_t(active-order.begin());
+    for (size_t step=active==order.end()?0:1;step<count;++step) {
         size_t index=(origin+(direction<0?count-step:step))%count;
-        auto* row=candidates[index].row;
+        auto* row=&rows[order[index]];
         if (readRoute(*row,guide) && (guide.poses.front().point-*row->start).length()<.001f &&
             guide.grab==row->setupMs && (guide.grab==UINT32_MAX || guide.grab<=guide.finishTime()))
             return row;

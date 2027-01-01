@@ -36,8 +36,8 @@ void browserChecks() {
     REQUIRE(practiceRoute(2,true) && !practiceRoute(5001,true));
     ui.rescan=false;
     auto guide=std::make_shared<Guide>();
-    guide->duration=1000;guide->grab=500;
-    guide->poses={{0,{0,0,0},0},{500,{2,3,0},0},{1000,{3,1,0},0}};
+    guide->duration=57276;guide->grab=41600;
+    guide->poses={{0,{0,0,0},0},{15806,{0,0,0},0},{41600,{2,3,0},0},{57276,{3,1,0},0}};
     guide->indexPath();
     follow={guide,ui.rows[0],{},true};
     ui.followCurrent=true;
@@ -60,6 +60,8 @@ void browserChecks() {
     };
     draw(); draw();
     REQUIRE(ui.visible==2500 && ui.selected==1 && !ui.dirty && ui.mouse.x==400);
+    REQUIRE(std::string(rowState(ui.rows[0],v))=="Following" && rowTiming(ui.rows[0])=="Grab 41.600s");
+    REQUIRE(ui.initialWait==15806);
     auto click=[&](float dx,float dy) {
         send(11,dx);send(12,dy);draw();
         send(2,1,1);draw();send(2,0,2);draw();
@@ -90,7 +92,27 @@ void browserChecks() {
     setMission("DX",0);
     draw();
     REQUIRE(ui.selected==2 && !follow.g && !ui.pinned && !practiceRoute(1,false));
+    REQUIRE(std::string(rowState(ui.rows[1],v))=="Preview");
+    // A new spawn puts its own short setup first, ahead of a lower ID,
+    // a shorter total run, and a faster grab from another spawn.
+    for (auto& row:ui.rows) row.spawnStart=false;
+    for (auto i:{1,3,5}) ui.rows[i].spawnStart=true;
+    ui.rows[1].start=Point{8.7f,0,0}; ui.rows[1].setupMs=100;
+    ui.rows[3].start=Point{}; ui.rows[3].setupMs=800;
+    ui.rows[5].start=Point{.2f,0,0}; ui.rows[5].setupMs=200; ui.rows[5].duration=5000;
+    ui.selected=0;
+    rankSpawn(v);
+    draw();
+    REQUIRE(ui.visible==2500 && ui.selected==6 && ui.filtered[1]==3 && ui.filtered[2]==1);
+    REQUIRE(rowTiming(ui.rows[5])=="Grab 0.200s" && std::string(rowState(ui.rows[3],v))=="This spawn");
+    ++v.life;
+    v.spawnPosition={8.7f,0,0};
+    rankSpawn(v);
+    draw();
+    REQUIRE(ui.spawnRows.size()==1 && ui.filtered[0]==1 && !ui.rows[5].atCurrentSpawn);
+    v.spawnPosition={};
     setMission("Stonehenge",0);
+    rankSpawn(v);
     draw();
     REQUIRE(!ui.visible && !practiceRoute(2,false));
     e={};e.device=3;e.code=1;e.action=1;

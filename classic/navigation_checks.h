@@ -30,6 +30,28 @@ inline void navigationChecks() {
         };
         crossing(16,10373,{143.124f,-226.558f,156.27f});
         crossing(37,11389,{598.438f,499.292f,130.66f});
+        if (fs::exists(root/"route0090.guide")) {
+            // The stock DX and LT mission markers include two distinct BE
+            // starts only 8.7 m apart. The faster neighbor must stay separate.
+            auto base=fs::current_path();
+            fs::current_path(root.parent_path().parent_path());
+            std::vector<Route> be;
+            for (unsigned id:{13u,14u,24u,29u,33u,87u,88u,89u,90u})
+                be.push_back({id,"DangerousCrossingLT",0,"","",0,"1.1"});
+            auto at=[&](Point p) {return spawnOrder(be,missionKey("DX"),0,p);};
+            Guide selected;
+            auto wally=at({359.078f,96.5661f,137.474f});
+            CHECK(wally.size()==2 && be[wally[0]].id==13 && be[wally[1]].id==14);
+            CHECK(spawnRoute(be,wally,selected)==&be[0] && selected.grab==41600 && selected.duration==57276);
+            auto single=at({349.875f,70.0815f,104.885f});
+            CHECK(single.size()==1 && be[single[0]].id==90 && !spawnRoute(be,single,selected,90));
+            CHECK(at({350.53f,65.5246f,104.837f}).empty());
+            auto pair=at({357.291f,65.5292f,104.527f});
+            CHECK(pair.size()==2 && be[pair[0]].id==89 && be[pair[1]].id==24);
+            auto triple=at({424.733f,131.453f,147.416f});
+            CHECK(triple.size()==3 && be[triple[0]].id==33 && be[triple[1]].id==29 && be[triple[2]].id==88);
+            fs::current_path(base);
+        }
         auto dx=load(10);
         Progress nav;
         auto stop=dx.position(6047);
@@ -99,7 +121,7 @@ inline void navigationChecks() {
     // The preferred guide has a valid first pose but corrupt second pose.
     // The cold search reads starts, then retries with the other candidate.
     auto demo=playlist;
-    CHECK(spawnRoute(demo,missionKey("DX"),0,{0,0,0},g)==&demo[1]);
+    CHECK(spawnRoute(demo,spawnOrder(demo,missionKey("DX"),0,{}),g)==&demo[1]);
     CHECK(demo[0].start && demo[1].start);
     // The slower grab is closer and has the shorter total run. The other
     // guide wins on setup alone, even though it ends in a drop.
@@ -108,7 +130,7 @@ inline void navigationChecks() {
         bool slow=row.id==1;
         row.duration=slow?900:1000;
         uint32_t header[]={0x31473154,row.duration,slow?800u:200u,2,0};
-        Pose poses[]={{0,{slow?.1f:8.f,0,0},0},{row.duration,{50,0,0},0}};
+        Pose poses[]={{0,{slow?.1f:.5f,0,0},0},{row.duration,{50,0,0},0}};
         std::ofstream out(demos/(slow?"route0001.guide":"route0002.guide"),std::ios::binary);
         out.write(reinterpret_cast<char*>(header),sizeof header);
         out.write(reinterpret_cast<char*>(poses),sizeof poses);
@@ -116,7 +138,7 @@ inline void navigationChecks() {
     }
     Guide picked;
     auto pick=[&](unsigned current=0,int dir=1) {
-        return spawnRoute(demo,missionKey("DX"),0,{},picked,current,dir);
+        return spawnRoute(demo,spawnOrder(demo,missionKey("DX"),0,{}),picked,current,dir);
     };
     CHECK(pick()==&demo[1] && picked.grab==200);
     CHECK(pick(2)==&demo[0] && pick(1)==&demo[1] && pick(2,-1)==&demo[0]);

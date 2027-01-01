@@ -22,6 +22,7 @@ struct Route {
     std::string displayFile{};
     bool assignable{};
     Time setupMs{UINT32_MAX}; // From route start to grab, or unknown.
+    bool atCurrentSpawn{};
 };
 struct View {
     const Guide* guide{};

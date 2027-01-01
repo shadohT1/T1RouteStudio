@@ -10,7 +10,7 @@ inline void lifecycleChecks() {
     CHECK(life.observe(1,{10,0,0},0,20) && !life.ready);
     CHECK(life.observe(1,{11,0,0},0,84) && life.ready && life.id==id);
     CHECK(life.atStart({11,0,0},{}) && !life.atStart({11,0,0},{3,0,0}));
-    CHECK(!life.atStart({21,0,0},{}));
+    CHECK(!life.atStart({18.7f,0,0},{}) && !life.atStart({10,0,4},{}));
     // Lost camera control and returning from a vehicle are the same life.
     CHECK(!life.observe(0,{},0,90));
     CHECK(life.observe(1,{40,0,0},0,1200) && life.id==id && life.origin.x==10);

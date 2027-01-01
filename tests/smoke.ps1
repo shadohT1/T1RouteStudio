@@ -55,7 +55,7 @@ if ($Binds -or $DX) {
         Copy-Item -Path "$source\base\missions\DangerousCrossing.*" -Destination "$root\base\missions"
         Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0010.guide' -Destination "$root\recordings\T1Router"
         Copy-Item -Path 'out\T1Router\recordings\T1Router\route001[34].guide' -Destination "$root\recordings\T1Router"
-        foreach ($id in '0029','0033','0088') {
+        foreach ($id in '0024','0029','0033','0087','0088','0089','0090') {
             Copy-Item -LiteralPath "out\T1Router\recordings\T1Router\route$id.guide" -Destination "$root\recordings\T1Router"
         }
         Copy-Item -LiteralPath 'tests\live.cs' -Destination "$root\config\smoke.cs"
@@ -101,8 +101,10 @@ if ($DX) {
         !($log -match 'ROUTER_TEST dead=.*follow=0 .*moves=[1-9]') -or
         !($log -match 'ROUTER_TEST partial=Saved interrupted partial run') -or
         !($log -match 'ROUTER_TEST deadStart=Spawn on a team') -or
+        !($log -match 'ROUTER_TEST neighbor=open=0 .*team=0 .*follow=90 ') -or
+        !($log -match 'ROUTER_TEST only=.*follow=90 ') -or
         !($log -match 'ROUTER_TEST respawn=open=0 .*team=0 .*follow=33 ') -or
-        !($log -match "ROUTER_TEST wrongSide=.*selected=13 .*team=0 shown=$($beCount+1) ") -or
+        !($log -match "ROUTER_TEST wrongSide=.*selected=33 .*team=0 shown=$($beCount+1) follow=33 ") -or
         !($log -match 'ROUTER_TEST disabled=open=1 .*follow=0 .*auto=0') -or
         !($log -match 'ROUTER_TEST first=.*follow=33 .*auto=0') -or
         !($log -match 'ROUTER_TEST second=.*follow=29 ') -or

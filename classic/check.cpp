@@ -119,12 +119,13 @@ int main(int argc, char** argv) try {
         CHECK(guide.poses.size()==40 && guide.buttons(290,335)==1);
         Guide picked;
         auto key=missionKey("DX");
-        CHECK(!spawnRoute(rows,key,1,{0,0,0},picked));
-        CHECK(!spawnRoute(rows,missionKey("Stonehenge"),0,{0,0,0},picked));
-        CHECK(!spawnRoute(rows,key,0,{12,0,0},picked));
-        CHECK(spawnRoute(rows,key,0,{0,0,2},picked)==&rows.front());
+        CHECK(spawnOrder(rows,key,1,{0,0,0}).empty());
+        CHECK(spawnOrder(rows,missionKey("Stonehenge"),0,{0,0,0}).empty());
+        CHECK(spawnOrder(rows,key,0,{8.7f,0,0}).empty());
+        CHECK(spawnOrder(rows,key,0,{0,0,5}).empty());
+        CHECK(spawnRoute(rows,spawnOrder(rows,key,0,{0,0,2.5f}),picked)==&rows.front());
         rows.front().spawnStart=false;
-        CHECK(!spawnRoute(rows,key,0,{0,0,0},picked));
+        CHECK(spawnOrder(rows,key,0,{0,0,0}).empty());
         Progress nav;
         nav.update(guide,{13.25f,0,0});
         CHECK(nav.ms==424 && nav.started && !nav.done);
