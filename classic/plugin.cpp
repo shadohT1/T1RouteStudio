@@ -335,10 +335,15 @@ const char* __cdecl command(void* console, int id, int argc, const char** argv) 
             world(argv[2],atoi(argv[3]));
             return panel(argv[1],mission.c_str(),side) ? "True":"False";
         }
-        if (id == Row && (argc == 8 || argc == 10 || argc == 11)) {
-            addRow({strtoul(argv[1],nullptr,10),argv[2],atoi(argv[3]),argv[4],argv[5],
+        if (id == Row && (argc == 8 || argc == 10 || argc == 11 || argc == 13)) {
+            Route row{strtoul(argv[1],nullptr,10),argv[2],atoi(argv[3]),argv[4],argv[5],
                 strtoul(argv[6],nullptr,10),argv[7],{}, {},
-                argc>=10?argv[8]:"",argc>=10?argv[9]:"",argc<11 || atoi(argv[10])!=0});
+                argc>=10?argv[8]:"",argc>=10?argv[9]:"",argc<11 || atoi(argv[10])!=0};
+            if (argc==13) {
+                row.manualReason=argv[11];
+                row.joinMs=strtoul(argv[12],nullptr,10);
+            }
+            addRow(std::move(row));
             return "";
         }
         if (id == Step) return practice.tick();

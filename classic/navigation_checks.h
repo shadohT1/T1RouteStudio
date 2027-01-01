@@ -36,23 +36,29 @@ inline void navigationChecks() {
             auto base=fs::current_path();
             fs::current_path(root.parent_path().parent_path());
             std::vector<Route> be;
-            for (unsigned id:{13u,14u,24u,29u,33u,87u,88u,89u,90u})
+            for (unsigned id:{13u,14u,24u,29u,33u,87u,88u,89u,90u,23u})
                 be.push_back({id,"DangerousCrossingLT",0,"","",0,"1.1"});
+            be[1].manualReason="Re-grab";
+            be[3].manualReason=be[4].manualReason="Loose flag";
+            be.back().manualReason="Practice clip";
             auto at=[&](Point p) {return spawnOrder(be,missionKey("DX"),0,p);};
             Guide selected;
             auto wally=at({359.078f,96.5661f,137.474f});
-            CHECK(wally.size()==2 && be[wally[0]].id==13 && be[wally[1]].id==14);
+            CHECK(wally.size()==1 && be[wally[0]].id==13);
             CHECK(spawnRoute(be,wally,selected)==&be[0] && selected.grab==41600 && selected.duration==57276);
-            CHECK(be[0].setupMs==25794 && be[1].setupMs==42493);
+            CHECK(be[0].setupMs==25794);
             CHECK(selected.setupRemaining(0)==25794 && selected.setupRemaining(15806)==25794);
             CHECK(selected.setupRemaining(16806)==24794 && selected.setupRemaining(41600)==0);
+            CHECK(readRoute(be[1],selected) && selected.grab==58299 && selected.setupMs==UINT32_MAX);
+            CHECK(at({384.6f,169.74f,139.51f}).empty());
+            CHECK(readRoute(be.back(),selected) && selected.grab==109667 && selected.setupMs==UINT32_MAX);
             auto single=at({349.875f,70.0815f,104.885f});
             CHECK(single.size()==1 && be[single[0]].id==90 && !spawnRoute(be,single,selected,90));
             CHECK(at({350.53f,65.5246f,104.837f}).empty());
             auto pair=at({357.291f,65.5292f,104.527f});
             CHECK(pair.size()==2 && be[pair[0]].id==89 && be[pair[1]].id==24);
-            auto triple=at({424.733f,131.453f,147.416f});
-            CHECK(triple.size()==3 && be[triple[0]].id==33 && be[triple[1]].id==29 && be[triple[2]].id==88);
+            auto stand=at({424.733f,131.453f,147.416f});
+            CHECK(stand.size()==1 && be[stand[0]].id==88);
             // Stonehenge #62 takes longer on the demo clock but moves to
             // the flag faster than #77 after settling and waiting at spawn.
             std::vector<Route> sh={{77,"SH",0,"","",0,"1.1"},{62,"SH",0,"","",0,"1.1"}};
@@ -101,6 +107,10 @@ inline void navigationChecks() {
     motion.grab=UINT32_MAX;
     motion.indexPath();
     CHECK(motion.setupMs==UINT32_MAX && motion.setupRemaining(50)==UINT32_MAX);
+    motion.grab=6000;
+    motion.poses={{0,{0,0,0},0},{366,{0,0,0},0},{4000,{.17f,-.21f,0},0},{5000,{12,0,0},0}};
+    motion.indexPath();
+    CHECK(motion.setupMs==2000);
     Guide g;
     g.poses={{0,{0,0,0},0},{100,{10,0,0},0},{200,{500,0,0},1},{300,{510,0,0},0}};
     g.grab=UINT32_MAX;
@@ -174,6 +184,30 @@ inline void navigationChecks() {
     demo[1].spawnStart=false;
     CHECK(!pick(1) && pick(2)==&demo[0]);
     demo[1].spawnStart=true;
+    // A reviewed early sample allows one additional start. Neither the
+    // nearer pass nor a late pass can grant an unmarked route a join.
+    auto alternate=demo;
+    alternate[0].headerChecked=false;
+    alternate[0].start.reset();
+    alternate[0].joinMs=700;
+    auto atJoin=spawnOrder(alternate,missionKey("DX"),0,{30,0,0});
+    CHECK(atJoin.size()==1 && alternate[0].entryMs()==700 && alternate[0].setupMs==800);
+    CHECK(spawnRoute(alternate,atJoin,picked)==&alternate[0] && picked.grab==800);
+    Progress joined{alternate[0].joinMs};
+    joined.update(picked,{30,0,0});
+    CHECK(joined.started && joined.ms==700 && picked.setupRemaining(joined.ms)==100);
+    CHECK(spawnOrder(alternate,missionKey("DX"),0,{30,0,5}).empty());
+    CHECK(spawnOrder(alternate,missionKey("DX"),0,{}).size()==2);
+    CHECK(!alternate[0].entryMs() && alternate[0].setupMs==800);
+    alternate[1].start=Point{30,0,0};
+    auto both=spawnOrder(alternate,missionKey("DX"),0,{30,0,0});
+    CHECK(both.size()==2 && both[0]==1 && alternate[0].joining);
+    CHECK(spawnOrder(alternate,missionKey("DX"),1,{30,0,0}).empty());
+    auto stale=demo;
+    stale[0].headerChecked=false;
+    stale[0].start.reset();
+    stale[0].joinMs=699;
+    CHECK(spawnOrder(stale,missionKey("DX"),0,{30,0,0}).empty());
     Capture c{1,1,0,"DX",0,{}};
     for (Time t=0;t<=96;t+=32) {
         MoveKey m{t,{},Point{t<=64?0.f:2.f,0,0},0,15,t<=64?64u:96u};

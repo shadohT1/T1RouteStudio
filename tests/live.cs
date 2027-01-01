@@ -156,6 +156,14 @@ function routerBE() {
    }
    RouterTestPress($routerNext);
    echo("ROUTER_TEST next=" @ T1RStatus());
+   schedule("routerCheckJoin();",0.4);
+}
+function routerCheckJoin() {
+   echo("ROUTER_TEST joined=" @ T1RStatus());
+   RouterTestPress($routerNext);
+   echo("ROUTER_TEST otherJoin=" @ T1RStatus());
+   RouterTestPress($routerPrevious);
+   echo("ROUTER_TEST firstJoin=" @ T1RStatus());
    RouterTestPress($routerPrevious);
    echo("ROUTER_TEST previous=" @ T1RStatus());
    RouterTestPress($routerPrevious);
@@ -226,6 +234,19 @@ function routerDisabledDX() {
    echo("ROUTER_TEST first=" @ T1RStatus());
    RouterTestPress($routerNext);
    echo("ROUTER_TEST second=" @ T1RStatus());
+   routerKillPlayer();
+   schedule("routerOtherRoof();",0.6);
+}
+function routerOtherRoof() {
+   // The same two guides start normally from their own roof marker.
+   routerPlaceBE("377.94 76.98 137.47");
+   schedule("routerOriginalStart();",0.7);
+}
+function routerOriginalStart() {
+   RouterTestPress($routerNext);
+   echo("ROUTER_TEST original=" @ T1RStatus());
+   RouterTestPress($routerNext);
+   echo("ROUTER_TEST fullStart=" @ T1RStatus());
    RouterTestPress($routerNext);
    echo("ROUTER_TEST third=" @ T1RStatus());
    RouterTestPress($routerNext);

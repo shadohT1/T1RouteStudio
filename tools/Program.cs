@@ -6,7 +6,8 @@ using ArenaPrototype.MapCompatibility.Tribes.Wire;
 record Entry(string demo, string credit, uint start_ms, string map, string player, string flag,
              string outcome, bool from_stand, JsonElement approach);
 record Saved(string Id, string Source, string Credit, string Player, string Format,
-             Run Run, bool? FromStand, uint ClipStart, uint ClipEnd, int Moves, int Actions, int Packets);
+             Run Run, bool? FromStand, uint ClipStart, uint ClipEnd, int Moves, int Actions, int Packets,
+             bool PracticeOnly = false, uint JoinMs = 0);
 
 static class Program
 {
@@ -256,6 +257,11 @@ static class Program
         script.AppendLine("if (isFunction(\"T1RResetRows\")) T1RResetRows();");
         script.AppendLine($"$T1R::count = {saved.Count};");
         var rows = new StringBuilder();
+        // Older catalogs lack EarlierCarries. Match overlapping cuts of the
+        // same life even if the playlist was sorted in a different order.
+        var firstGrab = saved.Where(r => r.Run.Grab.HasValue)
+            .GroupBy(r => (r.Source, r.Run.Mission, r.Run.Start, r.Run.Flag))
+            .ToDictionary(g => g.Key, g => g.Min(r => r.Run.Grab.Value));
         int n = 0;
         foreach (var r in saved)
         {
@@ -273,8 +279,15 @@ static class Program
             script.AppendLine($"$T1R::modern[{n}] = {(r.Format == "1.50" ? 1 : 0)};");
             script.AppendLine($"$T1R::grab[{n}] = {(r.Run.Grab.HasValue ? (long)r.Run.Grab.Value-r.ClipStart : -1)};");
             script.AppendLine($"$T1R::lead[{n}] = {r.Run.Start-r.ClipStart};");
-            int spawn = r.Run.Origin == "spawn" ? 1 : 0;
-            rows.AppendLine($"   T1RRow({n}, $T1R::map[{n}], $T1R::team[{n}], \"{Label(r.Credit)}\", \"{Label(r.Run.Outcome)}\", {r.Run.End-r.Run.Start}, \"{Label(r.Format)}\", \"{Label(r.Player)}\", \"{Label(r.Source)}\", {spawn});");
+            bool repeat = r.Run.Grab is uint grab && (r.Run.EarlierCarries?.Length > 0 ||
+                firstGrab[(r.Source, r.Run.Mission, r.Run.Start, r.Run.Flag)] < grab);
+            string reason = repeat ? "Re-grab" : r.FromStand == false ? "Loose flag" :
+                r.PracticeOnly ? "Practice clip" : "";
+            int spawn = r.Run.Origin == "spawn" && reason == "" ? 1 : 0;
+            Require(r.JoinMs == 0 || (spawn == 1 && r.Run.Grab > (long)r.Run.Start + r.JoinMs),
+                $"Expected a join before the grab on a ranked route for {r.Id}");
+            string extra = reason == "" && r.JoinMs == 0 ? "" : $", \"{reason}\", {r.JoinMs}";
+            rows.AppendLine($"   T1RRow({n}, $T1R::map[{n}], $T1R::team[{n}], \"{Label(r.Credit)}\", \"{Label(r.Run.Outcome)}\", {r.Run.End-r.Run.Start}, \"{Label(r.Format)}\", \"{Label(r.Player)}\", \"{Label(r.Source)}\", {spawn}{extra});");
         }
         script.AppendLine("""
             function T1RBrowser(%id) {

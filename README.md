@@ -123,7 +123,11 @@ The plugin selects the fastest route for **your spawn**. **Setup** is the time f
 
 The library lists the routes for your spawn first. **Following** identifies the active route. **Preview** identifies a selection that is not active. **Total** is the duration of the full recording. The details show the excluded wait if it is at least one second.
 
-The plugin estimates departure from position samples. It uses the sample just before the first clear movement. It ignores small position changes and the initial drop to the ground. Existing guides use this calculation automatically. Demo playback, timed practice and flag markers keep their original timestamps.
+The plugin estimates departure from position samples. It usually uses the sample just before the first clear movement. A demo can skip position updates while the player stands still. If the updates resume close to the start after a long pause, the plugin uses the first moving sample. Demo playback, timed practice and flag markers keep their original timestamps.
+
+**Join** means that a route from another spawn passes close to yours. Follow the line from the marked point. The route list compares the full setup times. The details show how much time remains from the join to the grab. The recorded player can already have speed at the join.
+
+You can still select a **Re-grab**, **Loose flag** or **Practice clip** by hand. Automatic loading and the cycle keys skip these clips. For example, a clip with several practice laps does not give a setup time for one attempt.
 
 The plugin compares the recorded start positions with your spawn point. It looks up to 3 m horizontally and 3 m vertically to allow for differences between maps and their LT versions. It groups starts within 1 m horizontally and 3 m vertically of the nearest match. If no start matches, you can still select a route from the team list.
 
@@ -227,6 +231,20 @@ Use `library` to check a catalog of flag grabs against the recordings in one dir
 ~~~
 
 The output manifest uses the original demo times. Subtract `ClipStart` from an event time to find the event in the clip. A new import can include earlier flag carries in the manifest. The path color changes at the selected grab.
+
+### Review a playlist
+
+Check the path and the location of each grab before you add a demo to a spawn list. The importer can find a flag pickup away from the stand. It cannot identify all practice laps or loose flags from messages alone.
+
+In `routes.json`, set these optional fields on the route entry, at the same level as `Id`. Then run `playlist` and install the new script with the updated plugin.
+
+| Field | When to use it |
+| --- | --- |
+| `"FromStand": false` | The player picked up a loose flag. The playlist marks a later grab in the same recorded approach as **Re-grab** automatically. |
+| `"PracticeOnly": true` | The recording includes practice laps or a restart away from spawn. Keep it for manual use. |
+| `"JoinMs": 2387` | The path passes another spawn. Replace `2387` with the exact time of a guide sample in milliseconds from `Run.Start`. Choose a sample in the first 3 seconds of movement, before the grab. The plugin checks its position against the current spawn. |
+
+Keep `Run.Start`, `Run.Grab` and the guide file unchanged. A join affects the follow path only at the additional spawn.
 
 </details>
 

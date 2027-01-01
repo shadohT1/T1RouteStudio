@@ -24,6 +24,11 @@ struct Route {
     Time grabMs{UINT32_MAX},setupMs{UINT32_MAX}; // Demo clock and movement-to-grab interval.
     bool headerChecked{};
     bool atCurrentSpawn{};
+    std::string manualReason{};
+    Time joinMs{}; // Optional reviewed entry on the original guide clock.
+    std::optional<Point> joinPoint{};
+    bool joining{};
+    Time entryMs() const { return joining ? joinMs : 0; }
 };
 struct View {
     const Guide* guide{};

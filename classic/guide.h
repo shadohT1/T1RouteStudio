@@ -18,7 +18,7 @@ struct Change { Time ms; uint32_t buttons; };
 static_assert(sizeof(Pose)==20 && sizeof(Change)==8);
 
 // Use the same departure estimate for the prefix read and full playback.
-// The last sample before clear motion starts the first moving segment.
+// The last sample before clear motion normally starts the moving segment.
 // Small position corrections and settling onto the ground occur even in
 // recordings with a long wait. Later stops remain part of the setup.
 template<class Next>
@@ -34,6 +34,10 @@ Time measureSetup(Time grab,const Pose& first,Next next) {
         if (delta.x*delta.x+delta.y*delta.y>drift*drift ||
             p.point.z-low>drift || delta.z < -1.f) {
             if (p.ms==previous) break;
+            // Idle demos can omit unchanged positions for seconds, then
+            // resume only centimetres away. Do not charge that silent gap.
+            if (p.ms-previous>500 && delta.dot(delta)<.5f*.5f)
+                return p.ms<grab ? grab-p.ms : UINT32_MAX;
             return grab-previous;
         }
         if (p.ms>=grab) break;

@@ -305,6 +305,7 @@ bool readRoute(const Route& r,Guide& g) {
     Guide next;
     if (r.file.empty()) {
         if (!next.load(in) || (r.duration && next.duration!=r.duration)) return false;
+        if (!r.manualReason.empty()) next.setupMs=UINT32_MAX;
     } else {
         Route meta{};
         if (!readPersonal(in,r,meta,&next) || meta.map!=r.map || meta.team!=r.team ||
@@ -339,11 +340,28 @@ void cacheRouteTiming(Route& row) {
     row.start=first.point;
     row.grabMs=h[2];
     uint32_t remaining=h[3]-1;
-    row.setupMs=measureSetup(row.grabMs,first,[&](Pose& p) {
+    if (!row.manualReason.empty()) return;
+    auto readPose=[&](Pose& p) {
         if (!remaining) return false;
         --remaining;
         return in.read(reinterpret_cast<char*>(&p),sizeof p) && p.ms<=h[1];
+    };
+    Pose last=first;
+    row.setupMs=measureSetup(row.grabMs,first,[&](Pose& p) {
+        if (!readPose(p)) return false;
+        last=p;
+        return true;
     });
+    // Only an explicit entry in the playlist can nominate a second spawn.
+    // It must be a real sample during the first three seconds of movement.
+    if (!row.joinMs || row.setupMs==UINT32_MAX || row.joinMs>=row.grabMs) return;
+    Time departure=row.grabMs-row.setupMs;
+    if (row.joinMs<=departure || row.joinMs-departure>3000) return;
+    while (last.ms<row.joinMs) {
+        Time previous=last.ms;
+        if (!readPose(last) || last.ms<previous || last.discontinuity) return;
+    }
+    if (last.ms==row.joinMs && std::isfinite(last.point.length())) row.joinPoint=last.point;
 }
 
 std::vector<size_t> spawnOrder(std::vector<Route>& rows,const std::string& key,int team,Point position) {
@@ -353,18 +371,26 @@ std::vector<size_t> spawnOrder(std::vector<Route>& rows,const std::string& key,i
     for (size_t i=0;i<rows.size();++i) {
         auto& row=rows[i];
         row.atCurrentSpawn=false;
-        if (!row.spawnStart || row.partial || !onSide(row,key,team)) continue;
+        row.joining=false;
+        if (!row.spawnStart || !row.manualReason.empty() || row.partial || !onSide(row,key,team)) continue;
         cacheRouteTiming(row);
         if (!row.start) continue;
         // DX has distinct starts 8.7 m apart. Allow for the difference in
         // stock/LT drop heights, then group observations of the closest start.
         Point delta=*row.start-position;
-        if (!nearSpawn(delta)) continue;
+        if (!nearSpawn(delta)) {
+            if (row.joinPoint && nearSpawn(*row.joinPoint-position)) {
+                row.joining=true;
+                order.push_back(i);
+            }
+            continue;
+        }
         float d=delta.dot(delta);
         if (d<closest) { closest=d; anchor=*row.start; }
         order.push_back(i);
     }
     order.erase(std::remove_if(order.begin(),order.end(),[&](size_t i) {
+        if (rows[i].joining) return false;
         Point offset=*rows[i].start-anchor;
         return offset.x*offset.x+offset.y*offset.y>1.f || std::abs(offset.z)>3.f;
     }),order.end());
@@ -372,8 +398,10 @@ std::vector<size_t> spawnOrder(std::vector<Route>& rows,const std::string& key,i
     std::sort(order.begin(),order.end(),[&](size_t i,size_t j) {
         const auto& a=rows[i];
         const auto& b=rows[j];
+        // A join may already have speed. Compare full movement-to-grab
+        // times, never the shorter remaining time at the passing point.
         if (a.setupMs!=b.setupMs) return a.setupMs<b.setupMs;
-        Point da=*a.start-position,db=*b.start-position;
+        Point da=*(a.joining?a.joinPoint:a.start)-position,db=*(b.joining?b.joinPoint:b.start)-position;
         if (da.dot(da)!=db.dot(db)) return da.dot(da)<db.dot(db);
         return a.id<b.id;
     });
@@ -391,6 +419,7 @@ const Route* spawnRoute(const std::vector<Route>& rows,const std::vector<size_t>
         auto* row=&rows[order[index]];
         if (readRoute(*row,guide) && (guide.poses.front().point-*row->start).length()<.001f &&
             guide.grab==row->grabMs && guide.setupMs==row->setupMs &&
+            (!row->joining || (guide.position(row->joinMs)-*row->joinPoint).length()<.001f) &&
             (guide.grab==UINT32_MAX || guide.grab<=guide.finishTime()))
             return row;
     }

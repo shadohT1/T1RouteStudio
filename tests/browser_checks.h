@@ -105,6 +105,11 @@ void browserChecks() {
     draw();
     REQUIRE(ui.visible==2500 && ui.selected==6 && ui.filtered[1]==3 && ui.filtered[2]==1);
     REQUIRE(rowTiming(ui.rows[5])=="Setup 0.200s" && std::string(rowState(ui.rows[3],v))=="This spawn");
+    Route join=ui.rows[5];
+    join.joining=true; join.grabMs=19383; join.joinMs=2387; join.setupMs=19084;
+    REQUIRE(rowTiming(join)=="Join / Setup 19.084s");
+    join.joining=false; join.manualReason="Practice clip";
+    REQUIRE(rowTiming(join)=="Practice clip");
     ++v.life;
     v.spawnPosition={8.7f,0,0};
     rankSpawn(v);

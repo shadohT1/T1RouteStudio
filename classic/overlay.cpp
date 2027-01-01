@@ -211,7 +211,7 @@ void hud(const View& v) {
     bool done=tracking?follow.progress.done:t>=finish;
     float traveled=g.distanceAt(t);
     // Progress drives the clock. All world geometry starts at the ball.
-    Time aim=started?(tracking?g.timeAt(traveled+20.f):t+std::min(500u,finish-t)):0;
+    Time aim=started?(tracking?g.timeAt(traveled+20.f):t+std::min(500u,finish-t)):t;
     ui.trim=aim;
     auto target=g.position(aim);
     ImVec2 screenTarget{};
@@ -230,7 +230,7 @@ void hud(const View& v) {
         else if (style.eta && v.velocity.length()>1)
             sprintf_s(text,"ETA at current speed   %.1f s%s",(g.meters.back()-traveled)/v.velocity.length(),hint);
         else if (t<g.grab && g.setupMs!=UINT32_MAX)
-            sprintf_s(text,"Setup   %.1f s to grab%s",g.setupRemaining(t)/1000.,hint);
+            sprintf_s(text,"%s   %.1f s to grab%s",follow.route.joining?"Join":"Setup",g.setupRemaining(t)/1000.,hint);
         else sprintf_s(text,"%s   %.1f s recorded%s",t<g.grab?"Route":"Carry",(finish-std::min(t,finish))/1000.,hint);
         label({18,y},done?gold:white,text);
     }
@@ -324,7 +324,7 @@ void filterRows(bool connected) {
     } else if (!ui.visible) ui.selected=0;
     ui.dirty=false;
 }
-void preview(float height) {
+void preview(float height,Time entry) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImVec2 origin = ImGui::GetCursorScreenPos();
     float width = ImGui::GetContentRegionAvail().x;
@@ -351,7 +351,7 @@ void preview(float height) {
         ui.previewOrigin.x!=origin.x || ui.previewOrigin.y!=origin.y) {
         ui.previewSize={width,height}; ui.previewOrigin=origin;
         ui.mapStrokes.clear();
-        g.segments(0,[&](Point a,Point b,bool carry) {
+        g.segments(entry,[&](Point a,Point b,bool carry) {
             ImVec2 p=map(a),q=map(b);
             if (p.x==q.x && p.y==q.y) return;
             if (ui.mapStrokes.empty() || ui.mapStrokes.back().carry!=carry ||
@@ -367,10 +367,10 @@ void preview(float height) {
         draw->AddCircleFilled(map(p),r+1.5f,IM_COL32(9,18,30,255));
         draw->AddCircleFilled(map(p),r,c);
     };
-    marker(g.poses.front().point,style.normal,5);
+    marker(g.position(entry),style.normal,5);
     marker(g.poses[g.finishIndex()].point,style.finish,4);
     if (g.grab<=g.finishTime()) marker(g.position(g.grab),style.carry,4);
-    for (Time t:g.boosts) if (t<=g.finishTime()) marker(g.position(t),style.boost,3);
+    for (Time t:g.boosts) if (t>=entry && t<=g.finishTime()) marker(g.position(t),style.boost,3);
 }
 
 // Dispatch only fixed commands and numeric IDs, after the renderer has returned.
@@ -395,7 +395,7 @@ void loadPreview(Route& r) {
     }
     if (ui.preview) {
         ui.lo=ui.hi=ui.preview->poses.front().point;
-        if (r.file.empty() && !r.headerChecked) {
+        if (r.file.empty() && !r.headerChecked && !r.joinMs) {
             r.start=ui.preview->poses.front().point;
             r.grabMs=ui.preview->grab;
             r.setupMs=ui.preview->setupMs;
@@ -436,7 +436,7 @@ void perform(const View& v) {
         if (!v.connected || v.replay || !onSide(r,ui.key,ui.team)) return;
         if (!ui.preview) { notice("Cannot load the selected route."); return; }
         stopPractice();
-        follow={ui.preview,r,{}};
+        follow={ui.preview,r,{r.entryMs()}};
         ui.followCurrent=true;
         pinLife(v.life);
         if (!style.path) { style.path=true; ui.changed=true; }
@@ -563,13 +563,19 @@ void detail(Route& r,const View& v) {
     float h=GetFrameHeightWithSpacing();
     int rows=3;
     if (personal && !v.replay && !r.partial) rows+=r.format=="moves"?2:1;
-    preview(std::max(65.f,GetContentRegionAvail().y-h*rows-GetTextLineHeightWithSpacing()*2-10));
-    TextColored(tint(style.normal),"Start");
-    if (valid && ui.preview->setupMs!=UINT32_MAX) {
+    preview(std::max(65.f,GetContentRegionAvail().y-h*rows-GetTextLineHeightWithSpacing()*2-10),r.entryMs());
+    TextColored(tint(style.normal),r.joining?"Join":"Start");
+    if (!r.manualReason.empty()) {
+        SameLine(); TextDisabled("%s  /  Manual only",r.manualReason.c_str());
+    } else if (valid && r.joining) {
+        SameLine(); TextColored(tint(style.carry),"%.3fs to grab",(r.grabMs-r.joinMs)/1000.);
+    } else if (valid && ui.preview->setupMs!=UINT32_MAX) {
         SameLine(); TextColored(tint(style.carry),"Setup %.3fs",ui.preview->setupMs/1000.);
     }
     SameLine(); TextColored(tint(style.finish),"End");
-    if (valid && ui.preview->setupMs!=UINT32_MAX && ui.preview->grab-ui.preview->setupMs>=1000) {
+    if (valid && r.joining) {
+        SameLine(); TextDisabled("Full setup %.3fs",ui.preview->setupMs/1000.);
+    } else if (valid && ui.preview->setupMs!=UINT32_MAX && ui.preview->grab-ui.preview->setupMs>=1000) {
         SameLine(); TextDisabled("Wait excluded %.1fs",(ui.preview->grab-ui.preview->setupMs)/1000.);
     }
     if (personal) TextDisabled("%s   /   %u points%s",r.format=="legacy"?"MyRoutes .cs":r.format=="text"?"Legacy .txt":"Native moves",
@@ -637,7 +643,7 @@ bool atSpawn(const View& v) {
 void rankSpawn(const View& v) {
     if (!atSpawn(v)) {
         if (ui.spawnRows.empty() && !ui.rankedLife) return;
-        for (auto i:ui.spawnRows) ui.rows[i].atCurrentSpawn=false;
+        for (auto i:ui.spawnRows) ui.rows[i].joining=ui.rows[i].atCurrentSpawn=false;
         ui.spawnRows.clear();
         ui.rankedLife=0;
     } else {
@@ -645,6 +651,7 @@ void rankSpawn(const View& v) {
         ui.spawnRows=spawnOrder(ui.rows,ui.key,ui.team,v.spawnPosition);
         ui.rankedLife=v.life;
     }
+    ui.loaded=0; // The same guide can now begin at a different entry.
     ui.dirty=true;
 }
 
@@ -665,13 +672,13 @@ void selectSpawn(const View& v,int direction) {
         pinLife(v.life);
         if (!style.path) { style.path=true; ui.changed=true; }
     }
-    follow={std::move(guide),*r,{},direction==0};
+    follow={std::move(guide),*r,{r->entryMs()},direction==0};
     ui.followCurrent=true;
     ui.loaded=0;
     ui.selected=r->id;
     ui.dirty=ui.reveal=true;
     char timing[48]{};
-    if (r->setupMs!=UINT32_MAX) sprintf_s(timing,"   Setup %.3f s",r->setupMs/1000.);
+    if (r->setupMs!=UINT32_MAX) sprintf_s(timing,"   %sSetup %.3f s",r->joining?"Join / ":"",r->setupMs/1000.);
     notice((r->file.empty()?"Spawn route #"+std::to_string(r->id):"Spawn route "+r->credit)+timing);
 }
 
@@ -728,9 +735,10 @@ const char* rowState(const Route& r,const View& v) {
     return r.atCurrentSpawn?"This spawn":"";
 }
 std::string rowTiming(const Route& r) {
+    if (!r.manualReason.empty()) return r.manualReason;
     char time[48];
     Time setup=ui.loaded==r.id && ui.preview?ui.preview->setupMs:r.setupMs;
-    if (setup!=UINT32_MAX) sprintf_s(time,"Setup %.3fs",setup/1000.);
+    if (setup!=UINT32_MAX) sprintf_s(time,"%sSetup %.3fs",r.joining?"Join / ":"",setup/1000.);
     else if (r.file.empty() && !r.headerChecked) return "Loading";
     else sprintf_s(time,"Total %.1fs",r.duration/1000.);
     return time;
@@ -1134,12 +1142,12 @@ void addRow(Route row) {
 const char* status() {
     static char result[384];
     auto v=currentView();
-    sprintf_s(result,"open=%d rows=%u selected=%u poses=%u vertices=%d guide=%u lines=%d inView=%d map=%.32s team=%d shown=%d follow=%u path=%d moves=%u target=%d,%d trim=%u dots=%u auto=%d setupMs=%u",
+    sprintf_s(result,"open=%d rows=%u selected=%u poses=%u vertices=%d guide=%u lines=%d inView=%d map=%.32s team=%d shown=%d follow=%u path=%d moves=%u target=%d,%d trim=%u dots=%u auto=%d setupMs=%u joinMs=%u",
         int(ui.open),unsigned(ui.playlist.size()),ui.selected,unsigned(
             !ui.open && follow.g ? follow.g->poses.size() : !ui.open && v.guide ? v.guide->poses.size() :
             ui.preview && ui.loaded==ui.selected?ui.preview->poses.size():0),
         ui.vertices,v.active,ui.lines,ui.inView,ui.mission.c_str(),ui.team,ui.visible,follow.route.id,ui.pathVertices,v.moves,ui.targetX,ui.targetY,ui.trim,ui.dots,int(ui.automatic),
-        follow.g?follow.g->setupMs:UINT32_MAX);
+        follow.g?follow.g->setupMs:UINT32_MAX,follow.route.entryMs());
     return result;
 }
 } // namespace router
