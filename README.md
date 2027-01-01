@@ -1,99 +1,253 @@
 # T1RouteStudio
 
-Record ski routes, follow them in the world and study first-person demos in **Starsiege: Tribes**. You steer the entire run. The classic plugin draws the path ahead through the finish and removes the section you've travelled. Looking around, stopping and reversing leave that progress intact.
+Record and follow ski routes in **Starsiege: Tribes**. The plugin shows the full path to the finish. The part behind you disappears as you advance. You control the player.
 
-The project keeps the T1Router DLL, script, settings and command names for existing installations. The classic overlay targets one supported **32-bit 1.41 OpenGL** client layout. Modern 1.50 support is limited to the generated playback script. This repository contains source only. Bring your own client, dependencies and recordings.
+[Build and install](#build-and-install) · [Record a route](#record-a-route) · [Follow a route](#follow-a-route) · [Import a demo](#import-a-demo) · [Run the tests](#run-the-tests)
 
-## Quick start for classic
+**Classic 1.41** requires the 32-bit OpenGL client. You can record and follow personal routes without a demo playlist. **Modern 1.50** supports only the playlist. The seek function still needs a test in this client.
 
-After building and installing the plugin and LastHope module, you can use your own routes without a demo collection.
-
-| Control | Action |
+| Default key | Function |
 | --- | --- |
-| **Alt+R** | Open the library. Press the shortcut again or Escape to close it. |
-| **Alt+G** | Begin a run after spawning on a team. |
-| **Alt+H** | Save to `Documents\MyRoutes\<map>`. |
-| **Options → Binds** | Change Route menu, recording start, save or cancel. Leaving Options saves your choices. |
-| **Begin / Save run / Cancel** | Control recording from the library. |
-
-**Auto-load at spawn is OFF by default.** Click **AUTO-LOAD AT SPAWN** under the heading in Library or Settings. The button shows ON or OFF and saves your choice to `plugins\T1Router.ini`. Turning it off clears an automatically loaded path and keeps a manually chosen one. Selecting a route or pressing **Unload** takes priority for the rest of that life.
-
-When enabled, auto-load looks within 10 metres of the spawn. Among starts within 0.75 m of the nearest match, it favours personal routes and then successful captures. Turning it on after spawning can check your current position. Mid-run demo starts, interrupted runs and unassigned routes are excluded. A personal route's **Eligible at spawn** setting controls future matches.
-
-Blood Eagle sees BE routes and Diamond Sword sees DS routes. Changing sides clears the previous guidance. Dangerous Crossing, Stonehenge and Hildebrand each share their library with the corresponding LT map. The main menu shows all maps.
-
-## Using the library
-
-- **Follow** starts when you click a live route. The readout shows distance to the start and then remaining time at the recorded pace. You can choose an estimate at your current speed. Left, Right and Behind help locate an off-screen target.
-- **Timed practice** follows a demo's original clock once you come within four units of the start. The HUD shows a half-second target, orientation and recorded jet, jump, crouch and trigger inputs. A trigger cue reports a button press even if the weapon was reloading.
-- **Watch** plays a compatible clip from the main menu. Use **Show cues** on the matching route during playback. The recorder's in-game name appears as POV. Catalog credit and the source demo are separate fields. Search by either name, source, map, title or number.
-- **Settings** controls UI scale, line thickness, colors, marker size, target pulse and estimated time. Teal marks the approach, gold the carry, white the target and red the finish. Paths remain visible through terrain. Extra markers add dots at fixed 40 m intervals and possible disc jumps in orange. These are estimates from movement, inputs or damage and ammo changes. Projection diagnostics show segment and vertex counts.
-- **Refresh** scans MyRoutes and its subfolders. Old T1Router `.cs` files and recognized T1Router or T1Overlay `.txt` files are parsed as data. Text routes use estimated 250 ms spacing and default to manual loading. For a text file missing team metadata, assign BE or DS in the main menu to use it live.
-- **Rename** changes a personal filename or the display name of a numbered demo. **Delete** asks for confirmation and moves the personal file or demo pair into Trash under its library. Restore by returning the files to their original locations and refreshing. Settings also provides **Open MyRoutes**.
-- **Export legacy .cs** writes a new file beside a complete native run with no restores. It resamples positions at 250 ms and estimates velocities. Keep the native original for input timing.
-
-The panel uses a private pointer driven by Tribes mouse events. It remembers its position across opens. No Windows mouse hook or cursor warp is required.
-
-## Recording fidelity
-
-Personal `.t1route` files work without Record Demo. New T1M2 files retain each 32-byte PlayerMove and move timestamp. If the engine collects several moves together, they share one measured navigation position, damage and ammo observation. The reader also accepts T1M1. Interrupted recordings with at least two moves can be saved as partial runs or cancelled. The limit is 200,000 moves.
-
-For first-person playback, enable **Record Demo** before connecting. Keep the original `.rec` as the master. Completed ranges can also be marked in a `.rec.t1marks` sidecar. Disconnect to finalize the demo before importing. A clip can contain other players, chat, server messages and connection state. Review it before sharing.
+| **Alt+R** | Open or close the library. |
+| **Esc** | Close the library. |
+| **Alt+G** | Start a recording. |
+| **Alt+H** | Save the recording. |
 
 ## Build and install
 
-Use CMake 3.20 or newer, MSVC 2022 with Win32 support and a Windows SDK. Prepare a dependency directory containing [Dear ImGui](https://github.com/ocornut/imgui) with its OpenGL 2 backend and [Microsoft Detours](https://github.com/microsoft/Detours) built for x86. The tested versions were ImGui 1.91.6 WIP and Detours 4.0.1. Expected paths include `imgui\imgui.cpp`, `Detours\include\detours.h` and `Detours\lib.X86\detours.lib`.
+The repository contains source code. You must supply the game, the build tools and the libraries.
+
+### Build the classic plugin
+
+1. Install Visual Studio 2022 with the C++ tools for Win32 and a Windows SDK.
+2. Install CMake 3.20 or later.
+3. Put [Dear ImGui](https://github.com/ocornut/imgui) and [Microsoft Detours](https://github.com/microsoft/Detours) in one directory.
+4. Build Detours for x86.
+5. Check that the directory contains these files. The example uses `D:\deps`.
+
+~~~text
+D:\deps\
+├── imgui\
+│   ├── imgui.cpp
+│   └── backends\imgui_impl_opengl2.cpp
+└── Detours\
+    ├── include\detours.h
+    └── lib.X86\detours.lib
+~~~
+
+6. Open PowerShell in the repository root.
+7. Replace `D:/deps` with your directory.
+8. Run these commands.
 
 ~~~powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A Win32 -DROUTER_DEPS="D:/deps"
 cmake --build build --config Release --target T1Router
 ~~~
 
-Use a classic client with a compatible plugin loader and LastHope module autoloading. Keep dependency licenses with the DLL. The startup guard rejects incompatible executable layouts. Avoid loading another T1Router version alongside it.
+The test build used ImGui 1.91.6 WIP and Detours 4.0.1. Keep the licenses for both libraries with the DLL.
 
-| Source | Destination under the client root |
+### Install the classic plugin
+
+Use a compatible plugin loader and a LastHope client that loads modules at startup. The DLL checks the executable layout before it loads.
+
+1. Close Tribes.
+2. Disable any other version of the T1Router plugin.
+3. Copy these two files. The destinations are relative to the directory that contains `Tribes.exe`.
+
+| File in the repository | Destination in the game directory |
 | --- | --- |
 | `build\Release\T1Router.dll` | `plugins\T1Router.dll` |
 | `classic\T1Router.acs.cs` | `config\Modules\T1Router.acs.cs` |
-| Optional importer output `config\T1Routes.cs` | `config\T1Routes.cs` |
-| Matching output `recordings\T1Router\` | `recordings\T1Router\` |
 
-Keep your existing `config\T1RouterKey.cs`, `config\T1RouterRecordKeys.cs` and `plugins\T1Router.ini`. The test DLL and isolated launcher are for development only.
+4. Start Tribes with the OpenGL renderer.
+5. Press **Alt+R**. The route library opens.
 
-## Optional demo importer
+T1RouteStudio uses the original T1Router file names. Keep `plugins\T1Router.ini`, `config\T1RouterKey.cs` and `config\T1RouterRecordKeys.cs` when you update the plugin. Do not install the test DLL or the test launcher.
 
-Use .NET 8 and the [T1 Demo Studio source](https://github.com/shadohT1/T1DemoStuff/tree/7fb4e48) for the decoder, index and clip writer. Place T1DemoStuff beside this repository or pass `-p:StudioRoot=...` to the build. Keep its license and third-party notice with the tool.
+## Record a route
+
+1. Join a team and spawn on the map.
+2. At the start of the route, press **Alt+G**.
+3. Check that **REC** appears on the screen.
+4. Ski the route.
+5. At the finish, press **Alt+H**.
+
+The plugin saves the route in `Documents\MyRoutes\<map>`. To open this directory, select **Settings → Open MyRoutes**. You can also use **Begin**, **Save run** and **Cancel** in the library.
+
+To change a key, go to **Options → Binds**. Select **Route menu** or a recording command. Close Options to save the change.
+
+### If the recording stops
+
+Death, a team change or loss of player control can interrupt a recording. Select **Save partial** to keep the moves before the interruption. You need at least two moves. Select **Cancel** to discard the run.
+
+<details>
+<summary>Personal route file format</summary>
+
+A `.t1route` file can contain up to 200,000 moves. Each T1M2 record contains the original 32-byte player move and its time. When the engine collects several moves at once, they share one position, damage and ammunition sample. The plugin also reads T1M1 files.
+
+</details>
+
+## Follow a route
+
+1. Spawn on the correct map and team.
+2. Press **Alt+R**.
+3. Select a route in the list. The library closes and the path appears.
+4. Move to the start.
+5. Follow the white target.
+
+To stop, open the library and select **Unload**. A turn, a stop or a change of direction does not restore the part you completed.
+
+The library shows routes for your team only. **BE** means Blood Eagle. **DS** means Diamond Sword. A team change clears the active route. Dangerous Crossing, Stonehenge and Hildebrand each share routes with their LT version.
+
+| Default color | Meaning |
+| --- | --- |
+| Teal | Path to the flag |
+| Gold | Path with the flag |
+| White | Current target |
+| Red | Finish |
+| Orange | Possible disc jump |
+
+The display shows the distance to the start. It then shows the time left at the recorded speed. In **Settings**, select **Estimate time at current speed** to change the estimate.
+
+Use **Settings** to change the colors, line width, marker size and interface scale. Use **Extra markers** to show dots at 40 m intervals and possible disc jumps.
+
+### Load a route at spawn
+
+**AUTO-LOAD AT SPAWN is OFF by default.** Select this button in the library or in **Settings** to change it. The plugin saves the setting in `plugins\T1Router.ini`.
+
+- The plugin checks for a route start within 10 m of the spawn point.
+- If several starts are within 0.75 m of the nearest start, personal routes have priority. Successful captures are next.
+- If you switch this function on after spawn, the plugin can check your current position.
+- If you select a route or **Unload**, the plugin keeps your choice until the next spawn.
+- If you switch this function off, the plugin clears only a route that it loaded automatically.
+
+Use **Eligible at spawn** to include or exclude a personal route. The plugin excludes partial routes, routes without a team and demo clips that start mid-run.
+
+### Manage route files
+
+Select **Refresh** after you add or restore files. The plugin checks `MyRoutes` and its subdirectories. It reads old T1Router `.cs` files and supported T1Router or T1Overlay `.txt` files as data.
+
+| Task | Procedure |
+| --- | --- |
+| Set the team for a text route | At the main menu, select the route. If the team is missing, select **Assign BE** or **Assign DS**. |
+| Change a name | Select **Rename**. This changes the personal file name or the display name of a numbered demo. |
+| Remove a route | Select **Delete**, then **Move to Trash**. The plugin moves the personal file or the demo and its guide. |
+| Restore a route | Move the files from `Trash` to their original locations. Select **Refresh**. |
+| Export a personal route | Select **Export legacy .cs**. Keep the original file for accurate input times. |
+
+Text routes use an estimated 250 ms sample interval. They require manual selection by default. Legacy export uses the same interval and estimates velocity. Export requires a complete run with no position resets.
+
+## Import a demo
+
+Use a demo for first-person playback or timed practice. A personal route file alone cannot play a demo.
+
+1. Enable **Record Demo** before you connect.
+2. Use **Alt+G** and **Alt+H** to mark each run.
+3. Disconnect to complete the recording.
+4. Keep the original `.rec` file and its `.rec.t1marks` file together.
+
+**Check a clip before you share it.** A demo can contain player names, chat, server messages and connection data.
+
+### Build the importer
+
+Install the .NET 8 SDK. Put the [T1 Demo Studio source](https://github.com/shadohT1/T1DemoStuff/tree/7fb4e48) in a directory named `T1DemoStuff` beside this repository. For another location, add `-p:StudioRoot="D:\path\to\T1DemoStuff"` to the build command.
 
 ~~~powershell
 dotnet build tools\Router.csproj -c Release
 $tool = '.\tools\bin\Release\net8.0\Router.exe'
-& $tool demo .\Recordings\practice.rec 'My name' out\Auto
-& $tool range .\Recordings\practice.rec 'My name' 26000 50135 out\Manual --team BE
+~~~
+
+Keep the T1 Demo Studio license and third-party notice with the importer.
+
+### Select the runs
+
+Run one command in the same PowerShell window. Replace the example paths and credit. Use a new output directory for each import.
+
+~~~powershell
+# Use the times that you marked in the game.
 & $tool marks .\Recordings\practice.rec.t1marks 'My name' out\Marked
-& $tool marks .\Recordings\practice.rec.t1marks 'My name' out\Renamed --master .\Recordings\renamed.rec
+
+# Find flag runs from the English messages in the demo.
+& $tool demo .\Recordings\practice.rec 'My name' out\Auto
+
+# Select the interval from 26000 to 50135 ms on the demo clock.
+& $tool range .\Recordings\practice.rec 'My name' 26000 50135 out\Manual
+~~~
+
+For `marks` and `range`, the importer reads the team from the recorder's events. If the team is unknown, add `--team BE` or `--team DS`. The importer rejects a team change within a run or a team that conflicts with the demo.
+
+If the demo file name changed, add `--master .\Recordings\renamed.rec` to the `marks` command. Check that you selected the correct demo. The times alone cannot identify it.
+
+### Install the demo library
+
+1. Check that the importer reports the expected number of routes. Do not install output from a `.partial` directory.
+2. Close Tribes.
+3. Copy `config\T1Routes.cs` from the output directory to the game's `config` directory.
+4. Copy `recordings\T1Router` from the same output directory to the game's `recordings` directory.
+
+Keep the numbered files with their playlist. **POV** identifies the player who recorded the demo. **Catalog credit** comes from the import data. You can search by either name, file name, map, title or route number.
+
+### Watch a demo or practice a route
+
+To watch a demo, use the main menu.
+
+1. Open the library.
+2. Select a compatible demo.
+3. Select **Watch**.
+4. During playback, select the same route in the library.
+5. Select **Show cues**.
+
+To practice a route, use the same map and team as the recorder.
+
+1. Spawn on the map.
+2. Select the demo route in the library.
+3. If the library closes, open it again.
+4. Select **Timed practice**.
+
+The practice clock starts within four game units of the start. The target shows the recorded position 0.5 seconds ahead. The display shows jet, jump, crouch and trigger inputs. A trigger input does not confirm that the weapon fired.
+
+<details>
+<summary>Catalog and playlist commands</summary>
+
+Use `library` to check a catalog of flag grabs against the recordings in one directory. Use `playlist` to make a new script from an existing import without cutting the demos again.
+
+~~~powershell
 & $tool library .\catalog\routes.json .\Recordings out\Catalog
 & $tool playlist out\Auto\routes.json updated-playlist.cs
 ~~~
 
-Each import needs a new output folder. **demo** follows English flag messages from the recorder's perspective. **range** takes milliseconds on the original demo clock. **marks** reads several ranges. Both manual modes derive the side from recorder events when possible. Use `--team BE` or `--team DS` if unknown. Contradictory sides and mid-range team changes are rejected. If the original was renamed, provide the correct `--master` explicitly. Marker times alone cannot identify a recording.
+The output manifest uses the original demo times. Subtract `ClipStart` from an event time to find the event in the clip. A new import can include earlier flag carries in the manifest. The path color changes at the selected grab.
 
-**library** checks an existing grab-time catalog against top-level recordings. **playlist** regenerates a new script from the importer's sequential manifest without recutting clips. Keep the numbered files with the matching playlist. Unsupported decodes and cuts without a usable guide fail. Incomplete exports may leave a `.partial` folder.
+</details>
 
-The manifest uses original timestamps. Subtract `ClipStart` to locate an event in a cut with playback margins. Fresh imports can annotate earlier flag carries before a re-grab. The overlay still colors the route around its defining grab.
+<details>
+<summary>Console commands and Modern 1.50</summary>
 
-## Console and Modern 1.50
+If the playlist does not load at startup, run `exec("T1Routes.cs");`. Replace `1` with the route number.
 
-With a generated playlist, run `exec("T1Routes.cs");` if it isn't autoloaded. Substitute your route number in these examples.
+| Command | Function |
+| --- | --- |
+| `T1RList("Stonehenge");` | List matching routes. |
+| `T1RPlay(1);` | Play a compatible demo from the main menu. |
+| `T1RBrowser(1);` | Open the classic library at the selected route. |
+| `T1RGuide(1);` | Start practice or show cues in the matching demo. |
+| `T1RStop();` | Stop guidance. |
+| `T1RBegin();` / `T1RFinish();` / `T1RCancel();` | Start, save or cancel a personal recording. |
+| `$T1R::bottomPrint = true;` | Also show the cues at the bottom of the screen. |
 
-- `T1RList("DX");` searches labels. `T1RPlay(1);` plays a compatible recording from the menu. Formats 1.0 and 1.1 support ordinary classic playback. Format 1.2 needs TribesXT and explicit `T1RPlay(1, true);` on that client.
-- Classic commands include `T1RBrowser(1);`, `T1RGuide(1);` and `T1RStop();`. To also use the game's bottom print, set `$T1R::bottomPrint = true;`. `T1RBegin();`, `T1RFinish();` and `T1RCancel();` control a personal run.
-- Modern 1.50 uses the playlist without the Win32 DLL. `T1RGrab(3);` requests a seek to three seconds before the grab in the selected playback stream. A backwards seek can replace the stream and require a fresh `T1RPlay` selection. Use the client's own Record Demo option. Modern cannot decode TribesXT clips. Modern seeking still needs in-client verification.
+Classic playback supports formats 1.0 and 1.1. For format 1.2, use TribesXT and `T1RPlay(1, true);`.
 
-## Offline checks
+On Modern 1.50, install only the playlist and its recordings. Use the client's **Record Demo** option. Modern cannot play TribesXT recordings. After `T1RPlay(1);`, use `T1RGrab(3);` to go to three seconds before the flag grab. After a backward seek, you may need to select the demo again.
+
+</details>
+
+## Run the tests
+
+Run these commands from the repository root. They do not start Tribes.
 
 ~~~powershell
 cmake --build build --config Release --target router_check
 ctest --test-dir build -C Release --output-on-failure -R "router_(library|regressions|browser)"
 ~~~
 
-These checks run without starting Tribes. They exercise the native reader, navigation, lifecycle, move batching, projection, large draw lists and browser input. The reference catalog enables additional guide cases locally. The game smoke scripts need specific external fixtures and a separate noninteractive desktop. Offline checks cannot establish frame timing, GL compatibility or visual alignment.
+The tests check route files, progress, recording, projection, drawing and menu input. The gameplay tests require a separate noninteractive desktop and local game files. Use a visible client to check path alignment and frame timing.

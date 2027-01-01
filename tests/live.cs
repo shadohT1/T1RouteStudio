@@ -64,7 +64,10 @@ function routerSpawn() {
 }
 function routerOpenDX() {
    echo("ROUTER_TEST automatic=" @ T1RStatus());
-   RouterTestPress("default");
+   // The binds test saves F8 in this same disposable client.
+   $routerDXKey = "default";
+   if (isFile("config/T1RouterKey.cs")) $routerDXKey = "custom";
+   RouterTestPress($routerDXKey);
    schedule("routerToggleDX();",0.5);
 }
 function routerToggleDX() {
@@ -87,7 +90,7 @@ function routerPickDX() {
 }
 function routerCheckDX() {
    echo("ROUTER_TEST clicked=" @ T1RStatus());
-   RouterTestPress("default");
+   RouterTestPress($routerDXKey);
    schedule("RouterTestPress(\"spawn\");",0.4);
    schedule("routerManualDX();",0.8);
 }
@@ -122,7 +125,7 @@ function routerTrimDX() {
 }
 function routerReloadDX() {
    echo("ROUTER_TEST clear=" @ T1RStatus());
-   RouterTestPress("default");
+   RouterTestPress($routerDXKey);
    schedule("routerDoneDX();",0.5);
 }
 function routerDoneDX() {
@@ -140,6 +143,16 @@ function routerDoneDX() {
 function routerBE() {
    echo("ROUTER_TEST switched=" @ T1RStatus());
    T1RBrowser(0);
+   // Keep the local Player pointer through death without a kill-message RPC.
+   // Near-lethal damage alone must leave the recording and guidance active.
+   focusServer();
+   GameBase::setDamageLevel(Client::getOwnedObject(Client::getFirst()), 0.65);
+   focusClient();
+   schedule("T1RBegin();",0.25);
+   schedule("routerKillDX();",1);
+}
+function routerKillDX() {
+   echo("ROUTER_TEST hurt=" @ T1RStatus());
    focusServer();
    %cl = Client::getFirst();
    Player::kill(%cl);
@@ -148,6 +161,9 @@ function routerBE() {
    schedule("routerRespawn();",0.6);
 }
 function routerRespawn() {
+   echo("ROUTER_TEST dead=" @ T1RStatus());
+   echo("ROUTER_TEST partial=" @ T1RFinish());
+   echo("ROUTER_TEST deadStart=" @ T1RBegin());
    focusServer();
    %cl = Client::getFirst();
    %cl.observerMode = "";
@@ -234,6 +250,18 @@ function routerEnd() {
 }
 function routerStopped() {
    echo("ROUTER_TEST stopped=" @ T1RStatus());
+   T1RGuide(77);
+   T1RGuide(10);
+   echo("ROUTER_TEST retained=" @ T1RStatus());
+   focusServer();
+   %cl = Client::getFirst();
+   Player::kill(%cl);
+   Client::setControlObject(%cl,Client::getObserverCamera(%cl));
+   focusClient();
+   schedule("routerTimedDeath();",0.6);
+}
+function routerTimedDeath() {
+   echo("ROUTER_TEST timedDeath=" @ T1RStatus());
    echo("ROUTER_TEST complete");
    schedule("quit();", 1);
 }

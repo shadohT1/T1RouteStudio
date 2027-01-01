@@ -37,6 +37,9 @@ if (!(Test-Path -LiteralPath "$root\base\Entities")) {
     New-Item -ItemType Directory -Path "$root\base\Entities" | Out-Null
 }
 Copy-Item -LiteralPath "$source\base\Entities\tracer.png" -Destination "$root\base\Entities"
+if ($Live -or $DX) {
+    New-Item -ItemType Directory -Path "$root\serverlogs" -Force | Out-Null
+}
 $before = @(Get-Content "$root\console.log" -ErrorAction SilentlyContinue).Count
 Copy-Item -LiteralPath 'out\T1Router\config\T1Routes.cs' -Destination "$root\config"
 if ($Binds -or $DX) {
@@ -48,6 +51,7 @@ if ($Binds -or $DX) {
     if ($DX) {
         New-Item -ItemType Directory -Path "$root\base\missions","$root\MyRoutes" -Force | Out-Null
         $dxCount = 24 + @(Get-ChildItem -LiteralPath "$root\MyRoutes" -Recurse -Filter '*_DS_*.t1route').Count
+        $beCount = 16 + @(Get-ChildItem -LiteralPath "$root\MyRoutes" -Recurse -Filter '*_BE_*.t1route').Count
         Copy-Item -Path "$source\base\missions\DangerousCrossing.*" -Destination "$root\base\missions"
         Copy-Item -LiteralPath 'out\T1Router\recordings\T1Router\route0010.guide' -Destination "$root\recordings\T1Router"
         Copy-Item -Path 'out\T1Router\recordings\T1Router\route001[34].guide' -Destination "$root\recordings\T1Router"
@@ -84,12 +88,25 @@ if ($DX) {
         !($log -match 'ROUTER_TEST trimmed=.*follow=10 .*trim=[1-9]\d{3,} dots=[0-3]') -or
         !($log -match 'ROUTER_TEST clear=.*follow=0 path=0') -or
         !($log -match "ROUTER_TEST reload=.*shown=$($dxCount+1) ") -or
-        !($log -match 'ROUTER_TEST switched=.*team=0 shown=16 follow=14 ') -or
+        !($log -match "ROUTER_TEST switched=.*team=0 shown=$beCount follow=14 ") -or
+        !($log -match 'ROUTER_TEST hurt=.*follow=14 .*moves=[1-9]') -or
+        !($log -match 'ROUTER_TEST dead=.*follow=0 .*moves=[1-9]') -or
+        !($log -match 'ROUTER_TEST partial=Saved interrupted partial run') -or
+        !($log -match 'ROUTER_TEST deadStart=Spawn on a team') -or
         !($log -match 'ROUTER_TEST respawn=open=0 .*team=0 .*follow=88 ') -or
-        !($log -match 'ROUTER_TEST wrongSide=.*selected=13 .*team=0 shown=16 ') -or
+        !($log -match "ROUTER_TEST wrongSide=.*selected=13 .*team=0 shown=$($beCount+1) ") -or
         !($log -match 'ROUTER_TEST disabled=open=1 .*follow=0 .*auto=0') -or
         !(Select-String -LiteralPath "$root\plugins\T1Router.ini" -Pattern '^AutoSpawn=0$' -Quiet) -or
         !($log -match 'ROUTER_TEST changed=.*shown=21 follow=0 ')) {exit 1}
+    $name = ($log -match 'ROUTER_TEST demo=' | Select-Object -Last 1) -replace '^.*demo=', ''
+    if (!$name -or $name -notmatch '^router[0-9]+\.rec$' -or
+        @(Get-Content -LiteralPath "$root\recordings\$name.t1marks").Count -ne 1) {
+        throw 'Only the completed DX run should have a demo marker'
+    }
+    $partial = ($log -match 'ROUTER_TEST partial=' | Select-Object -Last 1) -replace '^.*partial run +', ''
+    if (!$partial -or $partial -notmatch '^DangerousCrossing_BE_Route[0-9]+\.t1route$') { throw 'Missing partial route' }
+    $capture = [IO.File]::ReadAllBytes("$root\MyRoutes\DangerousCrossing\$partial")
+    if ([BitConverter]::ToUInt32($capture,108) -ne 2) { throw 'Bad partial or spawn flag' }
     $env:T1ROUTER_MYROUTES="$root\MyRoutes"
     & .\build\Release\router_check.exe build\Release\T1Router.dll --personal
     exit $LASTEXITCODE
@@ -117,9 +134,11 @@ if ($Live) {
         !($log -match 'ROUTER_TEST world=.*guide=77 lines=[1-9]\d* inView=[1-9]') -or
         !($log -match 'ROUTER_TEST path=.*guide=77 lines=[1-9]') -or
         !($log -match 'ROUTER_TEST stopped=.*guide=0 lines=0') -or
-        @($log -match 'Practice unchanged. Check the map and side').Count -ne 2) { exit 1 }
+        !($log -match 'ROUTER_TEST retained=.*guide=77 ') -or
+        !($log -match 'ROUTER_TEST timedDeath=.*guide=0 lines=0') -or
+        @($log -match 'Practice unchanged. Check the map and side').Count -ne 3) { exit 1 }
     $name = ($log -match 'ROUTER_TEST demo=' | Select-Object -Last 1) -replace '^.*demo=', ''
-    if ($name -notmatch '^router[0-9]+\.rec$') {throw 'Missing test recording'}
+    if (!$name -or $name -notmatch '^router[0-9]+\.rec$') {throw 'Missing test recording'}
     $marks = "$root\recordings\$name.t1marks"
     if (@(Get-Content -LiteralPath $marks).Count -ne 2) { throw 'Expected exactly two marked ranges' }
     Get-Content -LiteralPath $marks

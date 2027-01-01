@@ -33,7 +33,7 @@ bool supported() {
 struct Snapshot {
     uintptr_t stream{},player{};
     Time now{},epoch{};
-    bool replay{},recording{};
+    bool replay{},recording{},dead{};
     Point position{},velocity{},right{},ahead{};
     float damage{};
 };
@@ -51,6 +51,12 @@ bool snapshot(Snapshot& s,bool facing=false) {
         if (s.replay || s.recording) s.epoch=at<Time>(s.stream+0x9b8);
         auto p=at<uintptr_t>(0x6d4fd8);
         if (!p || at<uintptr_t>(p)!=0x65cea4) return true;
+        // Player::unpackUpdate keeps the local Player pointer during the death
+        // camera. Its death flag is separate from the quantized damage level.
+        if (!s.replay && at<uint8_t>(p+0x103d)) {
+            s.dead=true;
+            return true;
+        }
         s.position=at<Point>(p+0xc8);
         s.velocity=at<Point>(p+0x1a8);
         s.damage=at<float>(p+0x748);
@@ -182,6 +188,12 @@ void interruptRun(const char* why) {
     interruption=why;
     marks.cancel();
 }
+void playerDied() {
+    if (lives.player) lives.died();
+    interruptRun("Player died");
+    practice.stop();
+    unload();
+}
 void session(uintptr_t stream,bool force=false) {
     if (!force && stream==connection) return;
     interruptRun("Connection changed");
@@ -239,6 +251,7 @@ void __fastcall collect(uintptr_t self,void*,Time from,Time to) {
     if (!capture.stream || capture.partial) return;
     Snapshot s;
     if (!snapshot(s) || s.stream!=capture.stream || s.replay) return interruptRun("Connection changed");
+    if (s.dead) return playerDied();
     if (s.player!=capture.player) return interruptRun("Lost player control");
     int after=at<int>(self+0x58);
     if (before<0 || after>30 || after<before) return interruptRun("Invalid move queue");
@@ -301,12 +314,8 @@ const char* __cdecl command(void* console, int id, int argc, const char** argv) 
         if (id == StopTimed) { practice.stop(); return ""; }
         if (id == ResetRows) { practice.stop(); resetRows(); return ""; }
         if (id == Life && argc==2) {
-            if (!strcmp(argv[1],"death")) {
-                lives.died();
-                interruptRun("Player died");
-                practice.stop();
-                unload();
-            } else if (!strcmp(argv[1],"leave")) session(0,true);
+            if (!strcmp(argv[1],"death")) playerDied();
+            else if (!strcmp(argv[1],"leave")) session(0,true);
             else if (!strcmp(argv[1],"join")) session(at<uintptr_t>(0x6d4fcc),true);
             return "";
         }
@@ -370,6 +379,7 @@ router::View router::currentView() {
         interruptRun("Player data unavailable");
     } else {
         session(s.stream);
+        if (s.dead && lives.player) playerDied();
         if (marks.open() && !s.recording) {
             if (marks.pending()) notice("Native demo ended. Only the personal route is still recording.");
             marks.endSession();
